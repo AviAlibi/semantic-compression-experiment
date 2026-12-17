@@ -11,7 +11,7 @@ from runtime import Conversation, ModelConfig, ModelRuntime
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Chat with a local Qwen model")
     parser.add_argument("--model", type=Path, default=ModelConfig().model_path)
-    parser.add_argument("--max-new-tokens", type=int, default=256)
+    parser.add_argument("--max-new-tokens", type=lambda value: int(value), default=ModelConfig().max_new_tokens)
     args = parser.parse_args(argv)
     console = Console()
     console.print("Loading local model on CPU...")
@@ -49,6 +49,11 @@ def main(argv: list[str] | None = None) -> None:
             f"{totals['cumulative_input_tokens']}, output "
             f"{totals['cumulative_output_tokens']}[/]"
         )
+        if metrics.hit_token_limit:
+            console.print(
+                "[yellow]Response reached the output token limit and may be incomplete. "
+                "Increase --max-new-tokens for longer replies.[/]"
+            )
 
 
 def show_stats(console: Console, conversation: Conversation) -> None:

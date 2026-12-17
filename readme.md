@@ -42,7 +42,7 @@ The server listens only on localhost. All browser tabs connected to the same ser
 .\.VirtualEnvironment\Scripts\python.exe .\main.py --terminal
 ```
 
-Enter a single line of Markdown per message. Type `/stats` to display the token-growth chart or `exit` to quit. Both interfaces accept `--model` for a local model directory and `--max-new-tokens` to limit response length; browser chat also accepts `--port`. Normal inference disables Qwen thinking mode and uses sampling. CPU generation may take time. The existing `web.py` and `chat.py` commands also remain available.
+Enter a single line of Markdown per message. Type `/stats` to display the token-growth chart or `exit` to quit. Both interfaces accept `--model` for a local model directory and `--max-new-tokens` to limit response length; browser chat also accepts `--port`. The default output limit is 4096 tokens; responses that hit the limit without an end token are marked as potentially incomplete. You can set a different limit, for example `.\.VirtualEnvironment\Scripts\python.exe .\main.py --max-new-tokens 512`. Long responses can take several minutes on CPU. Normal inference disables Qwen thinking mode and uses sampling. The existing `web.py` and `chat.py` commands also remain available.
 
 ## Metrics
 

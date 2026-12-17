@@ -197,7 +197,7 @@ def main(argv: list[str] | None = None, *, open_browser: bool = False) -> None:
     parser = argparse.ArgumentParser(description="Local browser chat demo")
     parser.add_argument("--model", type=Path, default=ModelConfig().model_path)
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--max-new-tokens", type=int, default=256)
+    parser.add_argument("--max-new-tokens", type=int, default=ModelConfig().max_new_tokens)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     print("Loading local model on CPU...", flush=True)

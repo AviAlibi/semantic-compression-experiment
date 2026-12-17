@@ -21,7 +21,7 @@ class Message(TypedDict):
 @dataclass(frozen=True)
 class ModelConfig:
     model_path: Path = Path("models") / "qwen3"
-    max_new_tokens: int = 256
+    max_new_tokens: int = 4096
     do_sample: bool = True
     temperature: float = 0.7
     top_p: float = 0.8
@@ -35,6 +35,7 @@ class TurnMetrics:
     total_seconds: float
     generation_seconds: float
     time_to_first_token_seconds: float | None
+    hit_token_limit: bool = False
 
     @property
     def tokens_per_second(self) -> float | None:
@@ -64,6 +65,15 @@ class InferenceRuntime(Protocol):
 
 class GenerationCancelled(Exception):
     pass
+
+
+def reached_token_limit(
+    generated: torch.Tensor, limit: int, eos_token_id: int | list[int] | None
+) -> bool:
+    if generated.numel() < limit:
+        return False
+    end_tokens = [eos_token_id] if isinstance(eos_token_id, int) else eos_token_id or []
+    return int(generated[-1].item()) not in end_tokens
 
 
 class CancelStoppingCriteria(StoppingCriteria):
@@ -160,6 +170,10 @@ class ModelRuntime:
                     generation_seconds=generation_end - generation_start,
                     time_to_first_token_seconds=(
                         first - generation_start if first is not None else None
+                    ),
+                    hit_token_limit=reached_token_limit(
+                        generated, self.config.max_new_tokens,
+                        self.model.generation_config.eos_token_id,
                     ),
                 ),
             )

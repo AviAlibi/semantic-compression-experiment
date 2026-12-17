@@ -58,6 +58,7 @@ main { min-width: 0; height: 100vh; display: flex; flex-direction: column; backg
 .markdown code { font-family: Consolas, monospace; font-size: .9em; }
 .markdown a { color: #a6e5b3; }
 .turn-meta { font-size: 10px; color: #777e80; margin-top: 7px; }
+.limit-warning { color: #e8b979; font-size: 11px; margin-top: 7px; }
 .pending-content { white-space: pre-wrap; }
 .pending-status { display: flex; align-items: center; gap: 12px; color: #a6dcb1; font-size: 11px; margin-top: 8px; }
 .cancel { border: 1px solid #49534b; border-radius: 6px; background: transparent; color: #d2d6d4; padding: 3px 8px; cursor: pointer; font-size: 10px; }

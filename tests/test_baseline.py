@@ -4,9 +4,12 @@ import threading
 import unittest
 from unittest.mock import patch
 
+import torch
+
 from benchmark import score
+from chat import main as launch_terminal
 from main import main as launch
-from runtime import Conversation, Message, ModelConfig, TurnMetrics, TurnResult
+from runtime import Conversation, Message, ModelConfig, TurnMetrics, TurnResult, reached_token_limit
 from web import ChatApplication, LocalServer, main as launch_web, render_markdown
 
 
@@ -60,6 +63,12 @@ class ConversationTests(unittest.TestCase):
         metrics = TurnMetrics(1, 0, 0.0, 0.0, None)
         self.assertIsNone(metrics.tokens_per_second)
 
+    def test_limit_detection_distinguishes_end_token_from_truncation(self):
+        self.assertTrue(reached_token_limit(torch.tensor([1, 2, 3]), 3, [0, 4]))
+        self.assertFalse(reached_token_limit(torch.tensor([1, 2, 4]), 3, [0, 4]))
+        self.assertFalse(reached_token_limit(torch.tensor([1, 2]), 3, 0))
+        self.assertTrue(reached_token_limit(torch.tensor([1, 2, 3]), 3, None))
+
     def test_benchmark_score_checks_whole_words_and_contradictions(self):
         self.assertTrue(score("It is blue.", "blue", ["red"]))
         self.assertFalse(score("It is reddish.", "red", []))
@@ -67,6 +76,16 @@ class ConversationTests(unittest.TestCase):
 
 
 class LauncherTests(unittest.TestCase):
+    def test_chat_interfaces_use_configured_default_token_limit(self):
+        with patch("chat.ModelRuntime") as terminal_runtime, patch("chat.Console") as console:
+            console.return_value.input.return_value = "exit"
+            terminal_runtime.return_value.load_seconds = 0.1
+            launch_terminal([])
+        self.assertEqual(terminal_runtime.call_args.args[0].max_new_tokens, 4096)
+        with patch("web.ModelRuntime") as web_runtime, patch("web.LocalServer"):
+            launch_web([])
+        self.assertEqual(web_runtime.call_args.args[0].max_new_tokens, 4096)
+
     def test_browser_is_default_and_options_are_forwarded(self):
         with patch("main.web_main") as web_main:
             launch(["--port", "8123", "--model", "custom", "--max-new-tokens", "8"])

@@ -82,6 +82,12 @@ function render(state) {
       const rate = row.tokens_per_second == null ? "n/a" : `${row.tokens_per_second.toFixed(1)} tok/s`;
       meta.textContent = `${row.input_tokens} input · ${row.output_tokens} output · ${rate} · ${row.total_seconds.toFixed(2)}s`;
       body.appendChild(meta);
+      if (row.hit_token_limit) {
+        const warning = document.createElement("div");
+        warning.className = "limit-warning";
+        warning.textContent = "Response reached the output token limit and may be incomplete. Increase --max-new-tokens for longer replies.";
+        body.appendChild(warning);
+      }
     }
     node.append(avatar, body);
     container.appendChild(node);
