@@ -1,0 +1,8 @@
+huggingface_hub
+transformers
+accelerate
+peft
+datasets
+torch
+rich
+markdown-it-py

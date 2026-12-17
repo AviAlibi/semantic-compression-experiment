@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "preference",
+      "history": [
+        ["My favorite color is green.", "I'll remember that."]
+      ],
+      "question": "What is my favorite color? Answer with the color only.",
+      "expected": "green",
+      "forbidden": ["red", "blue"]
+    },
+    {
+      "id": "updated_preference",
+      "history": [
+        ["My favorite color is red.", "I'll remember that."],
+        ["I changed my mind. My favorite color is blue now.", "I'll remember the update."]
+      ],
+      "question": "What is my current favorite color? Answer with the color only.",
+      "expected": "blue",
+      "forbidden": ["red"]
+    },
+    {
+      "id": "unrelated_topics",
+      "history": [
+        ["My favorite color is green.", "I'll remember that."],
+        ["I own a bicycle.", "Noted."],
+        ["I prefer tea to coffee.", "Noted."],
+        ["My desk is made of wood.", "Noted."]
+      ],
+      "question": "What is my favorite color? Answer with the color only.",
+      "expected": "green",
+      "forbidden": ["red", "blue"]
+    },
+    {
+      "id": "longer_context",
+      "history": [
+        ["My favorite color is blue.", "I'll remember that."],
+        ["I own a bicycle.", "Noted."],
+        ["I prefer tea to coffee.", "Noted."],
+        ["My desk is made of wood.", "Noted."],
+        ["My notebook is on the desk.", "Noted."],
+        ["I enjoy reading in the evening.", "Noted."],
+        ["I have a small garden.", "Noted."],
+        ["My favorite season is autumn.", "Noted."]
+      ],
+      "question": "What is my favorite color? Answer with the color only.",
+      "expected": "blue",
+      "forbidden": ["red", "green"]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+.VirtualEnvironment/
+.venv/
+/models/qwen3/.cache/
+/models/qwen3/
+/models/checkpoints/
+/data/
+/datasets/training/
+/datasets/validation/
+/datasets/evaluation/
+__pycache__/
+*.py[cod]
+/__pycache__/*
