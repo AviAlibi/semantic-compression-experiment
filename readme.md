@@ -4,30 +4,36 @@ A local CPU baseline for experimenting with conversation context and token use. 
 
 ## Setup on Windows
 
-Run these commands in PowerShell from the project directory. Python 3.12 is recommended by the research specification; the current setup has also been tested with Python 3.14.
+From the project directory, create the virtual environment if it does not already exist:
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-.\.venv\Scripts\python.exe -m pip install -r .\requirements.txt
-.\.venv\Scripts\hf.exe download Qwen/Qwen3-0.6B --local-dir .\models\qwen3
+py -m venv .VirtualEnvironment
 ```
 
-If you already use this project's existing `.VirtualEnvironment`, replace `.venv` in these commands with `.VirtualEnvironment`; there is no need to recreate it. After updating the project, rerun the `pip install -r` command to install any new dependencies. The download requires internet access; inference uses local files only. The original model remains unchanged.
-
-To activate the environment instead of using its Python path explicitly:
+Activate it in PowerShell:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.VirtualEnvironment\Scripts\Activate.ps1
 ```
 
-Use `.\.venv\Scripts\Activate.ps1` instead if you created `.venv`. The execution-policy change applies only to the current PowerShell process. The commands below assume the existing `.VirtualEnvironment`; substitute your environment name as needed.
+If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` and try again. This change only affects the current PowerShell session.
+
+With the environment active, install the dependencies and download the model:
+
+```powershell
+py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+py -m pip install -r requirements.txt
+hf download Qwen/Qwen3-0.6B --local-dir models\qwen3
+```
+
+Skip the download if the model is already in `models\qwen3`. After updating the project, rerun `py -m pip install -r requirements.txt` to install any new dependencies. Downloading requires internet access; inference uses local files only. The current setup has been tested with Python 3.14; Python 3.12 is recommended by the research specification.
+
+Activate `.VirtualEnvironment` whenever you open a new terminal. All commands below assume it is active and that you are in the project directory.
 
 ## Browser chat
 
 ```powershell
-.\.VirtualEnvironment\Scripts\python.exe .\main.py
+py main.py
 ```
 
 After the model loads, the app opens in your browser. If it does not, visit `http://127.0.0.1:8000`. Write Markdown in the composer; press Enter to send or Shift+Enter for a new line. The sidebar displays usage and a graph. **New chat** clears the current session. Stop the server with Ctrl+C. To avoid opening a browser automatically, add `--no-browser`.
@@ -45,10 +51,10 @@ The server listens only on localhost. All browser tabs connected to the same ser
 ## Terminal chat
 
 ```powershell
-.\.VirtualEnvironment\Scripts\python.exe .\main.py --terminal
+py main.py --terminal
 ```
 
-Enter a single line of Markdown per message. Type `/stats` to display the token-growth chart or `exit` to quit. Both interfaces accept `--model` for a local model directory and `--max-new-tokens` to limit response length; browser chat also accepts `--port`. The default output limit is 4096 tokens; responses that hit the limit without an end token are marked as potentially incomplete. You can set a different limit, for example `.\.VirtualEnvironment\Scripts\python.exe .\main.py --max-new-tokens 512`. Long responses can take several minutes on CPU. Thinking is off by default, and inference uses sampling. The existing `web.py` and `chat.py` commands also remain available.
+Enter a single line of Markdown per message. Type `/stats` to display the token-growth chart or `exit` to quit. Both interfaces accept `--model` for a local model directory and `--max-new-tokens` to limit response length; browser chat also accepts `--port`. The default output limit is 4096 tokens; responses that hit the limit without an end token are marked as potentially incomplete. You can set a different limit, for example `py main.py --max-new-tokens 512`. Long responses can take several minutes on CPU. Thinking is off by default, and inference uses sampling. The existing `web.py` and `chat.py` commands also remain available.
 
 ## Metrics
 
@@ -63,7 +69,7 @@ The graph compares input tokens for each request with cumulative input and cumul
 ## Baseline benchmark
 
 ```powershell
-.\.VirtualEnvironment\Scripts\python.exe .\benchmark.py
+py benchmark.py
 ```
 
 The benchmark runs one warmup, then four fixed, controlled recall questions using scripted previous conversation turns. It uses greedy generation, CPU, a fixed seed, and a 16-token output limit. It records model/tokenizer hashes, scenario version, settings, model-load time, per-scenario token counts, timings, responses, and a simple exact-word recall score in `data\baseline.json`. Pass `--output` to choose another report location and `--max-new-tokens` to adjust the limit.
@@ -73,7 +79,7 @@ The cases are deliberately small and synthetic. The word-based scorer rejects sp
 ## Tests
 
 ```powershell
-.\.VirtualEnvironment\Scripts\python.exe -m unittest discover -s tests -v
+py -m unittest discover -s tests -v
 ```
 
 The automated tests use a fake runtime for conversation and HTTP behavior; the benchmark and a real chat turn exercise the local model. Generated reports and model files are ignored by Git.
