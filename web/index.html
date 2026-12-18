@@ -11,6 +11,15 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">◈</span><div><strong>Context Lab</strong><small>SEMANTIC COMPRESSION EXPERIMENT</small></div></div>
       <div class="status"><span class="status-dot"></span> LOCAL MODEL <span id="model-name" class="status-detail">CPU</span></div>
+      <section class="generation-settings">
+        <div class="section-title"><span>GENERATION SETTINGS</span><span>NEXT MESSAGE</span></div>
+        <label for="token-limit">Output token limit</label>
+        <input id="token-limit" type="number" min="1" max="32768" step="1" value="4096" required>
+        <label class="thinking-toggle"><input id="no-output-limit" type="checkbox"> No output cap</label>
+        <p class="note">Generation still stops at the model's context window and can use substantial time and memory.</p>
+        <label class="thinking-toggle"><input id="enable-thinking" type="checkbox"> Show thinking</label>
+        <p class="note">Thinking is generated text, not a direct view into the model. It uses output tokens and can take longer.</p>
+      </section>
       <section>
         <div class="section-title"><span>SESSION OVERVIEW</span><span id="turn-count">0 TURNS</span></div>
         <div class="stat-grid">

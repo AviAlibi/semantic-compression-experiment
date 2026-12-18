@@ -8,11 +8,14 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Lock
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from markdown_it import MarkdownIt
 
-from runtime import Conversation, GenerationCancelled, InferenceRuntime, Message, ModelConfig, ModelRuntime
+from runtime import (
+    MAX_OUTPUT_TOKENS, Conversation, GenerationCancelled, InferenceRuntime,
+    Message, ModelConfig, ModelRuntime, split_model_output,
+)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -41,20 +44,34 @@ class ChatApplication:
         self.lock = Lock()
         self.active_id: str | None = None
         self.cancel_event: Event | None = None
+        self.partial_text = ""
+        self.active_thinking = False
 
     def state(self) -> dict:
         return {
             "messages": [
-                {**message, "html": render_markdown(message["content"])}
-                for message in self.conversation.messages
+                {
+                    **message,
+                    "html": render_markdown(message["content"]),
+                    "thinking_html": (
+                        render_markdown(self.conversation.turns[(index - 2) // 2].thinking)
+                        if message["role"] == "assistant" else ""
+                    ),
+                }
+                for index, message in enumerate(self.conversation.messages)
                 if message["role"] != "system"
             ],
             "statistics": self.conversation.statistics(),
             "load_seconds": self.runtime.load_seconds,
             "model_name": self.runtime.config.model_path.name,
+            "default_max_new_tokens": self.runtime.config.max_new_tokens,
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
         }
 
-    def send(self, text: str, request_id: str) -> dict:
+    def send(
+        self, text: str, request_id: str, max_new_tokens: int,
+        enable_thinking: bool, no_output_limit: bool,
+    ) -> dict:
         if not text.strip():
             raise ValueError("Message cannot be empty")
         with self.lock:
@@ -63,10 +80,20 @@ class ChatApplication:
             self.active_id = request_id
             cancel_event = Event()
             self.cancel_event = cancel_event
+            self.partial_text = ""
+            self.active_thinking = enable_thinking
             user: Message = {"role": "user", "content": text}
             messages = [*self.conversation.messages, user]
         try:
-            result = self.runtime.generate(messages, cancel_event)
+            def on_text(chunk: str) -> None:
+                with self.lock:
+                    self.partial_text += chunk
+
+            result = self.runtime.generate(
+                messages, cancel_event, max_new_tokens=max_new_tokens,
+                enable_thinking=enable_thinking, on_text=on_text,
+                no_output_limit=no_output_limit,
+            )
             with self.lock:
                 if cancel_event.is_set():
                     raise GenerationCancelled()
@@ -82,6 +109,13 @@ class ChatApplication:
                 if self.cancel_event is cancel_event:
                     self.active_id = None
                     self.cancel_event = None
+
+    def progress(self, request_id: str) -> dict:
+        with self.lock:
+            if self.active_id != request_id:
+                return {"active": False}
+            thinking, answer = split_model_output(self.partial_text, self.active_thinking)
+            return {"active": True, "thinking": thinking, "answer": answer}
 
     def cancel(self, request_id: str) -> None:
         with self.lock:
@@ -139,6 +173,11 @@ class ChatHandler(BaseHTTPRequestHandler):
         if not self._local_request():
             self._json(403, {"error": "Only local requests are allowed"})
             return
+        parsed = urlsplit(self.path)
+        if parsed.path == "/api/progress":
+            request_id = parse_qs(parsed.query).get("request_id", [""])[0]
+            self._json(200, self.local_server.application.progress(request_id))
+            return
         if self.path == "/api/state":
             with self.local_server.application.lock:
                 self._json(200, self.local_server.application.state())
@@ -180,7 +219,20 @@ class ChatHandler(BaseHTTPRequestHandler):
                     text = data.get("text")
                     if not isinstance(text, str):
                         raise ValueError("Message must be a string")
-                    result = self.local_server.application.send(text, request_id)
+                    max_new_tokens = data.get("max_new_tokens", self.local_server.application.runtime.config.max_new_tokens)
+                    enable_thinking = data.get("enable_thinking", False)
+                    no_output_limit = data.get("no_output_limit", False)
+                    if not isinstance(no_output_limit, bool):
+                        raise ValueError("No output limit must be enabled or disabled")
+                    if no_output_limit:
+                        max_new_tokens = self.local_server.application.runtime.config.max_new_tokens
+                    elif type(max_new_tokens) is not int or not 1 <= max_new_tokens <= MAX_OUTPUT_TOKENS:
+                        raise ValueError(f"Output token limit must be an integer between 1 and {MAX_OUTPUT_TOKENS}")
+                    if not isinstance(enable_thinking, bool):
+                        raise ValueError("Thinking must be enabled or disabled")
+                    result = self.local_server.application.send(
+                        text, request_id, max_new_tokens, enable_thinking, no_output_limit,
+                    )
             self._json(200, result)
         except GenerationCancelled:
             self._json(409, {"error": "Message cancelled", "cancelled": True})

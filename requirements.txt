@@ -6,3 +6,4 @@ datasets
 torch
 rich
 markdown-it-py
+psutil

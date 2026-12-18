@@ -1,8 +1,56 @@
 import argparse
+import re
+import sys
 from pathlib import Path
+
+import psutil
 
 from chat import main as terminal_main
 from web import main as web_main
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+def stop_old_browser_instances() -> None:
+    current = psutil.Process()
+    current_user = current.username()
+    protected = {current.pid, *(parent.pid for parent in current.parents())}
+    old_processes: list[psutil.Process] = []
+    for process in psutil.process_iter(["pid", "name"]):
+        if process.pid in protected or not re.fullmatch(
+            r"python(?:w|[0-9.]+)?(?:\.exe)?", process.info["name"] or "", re.IGNORECASE
+        ):
+            continue
+        try:
+            command = process.cmdline()
+            if len(command) < 2 or Path(command[1]).name.lower() not in ("main.py", "web.py"):
+                continue
+            if process.username() != current_user:
+                continue
+            script = (Path(process.cwd()) / command[1]).resolve()
+            if script not in (ROOT / "main.py", ROOT / "web.py"):
+                continue
+            if script == ROOT / "main.py" and "--terminal" in command[2:]:
+                continue
+            old_processes.append(process)
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied as exc:
+            print(f"Could not inspect Python process {process.pid}: {exc}", file=sys.stderr)
+
+    # Old servers can keep the port and serve a stale backend alongside newer browser assets.
+    for process in old_processes:
+        try:
+            print(f"Stopping previous browser app (PID {process.pid}).", flush=True)
+            process.terminate()
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied as exc:
+            raise RuntimeError(f"Cannot stop previous browser app (PID {process.pid})") from exc
+    _, alive = psutil.wait_procs(old_processes, timeout=5)
+    if alive:
+        raise RuntimeError(f"Previous browser app did not stop: {', '.join(str(p.pid) for p in alive)}")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -24,6 +72,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.terminal:
         terminal_main(forwarded)
     else:
+        stop_old_browser_instances()
         if args.port is not None:
             forwarded.extend(["--port", str(args.port)])
         web_main(forwarded, open_browser=not args.no_browser)

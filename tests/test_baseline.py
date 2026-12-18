@@ -1,15 +1,22 @@
 import http.client
 import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import psutil
 import torch
+from transformers import BatchEncoding
 
 from benchmark import score
 from chat import main as launch_terminal
-from main import main as launch
-from runtime import Conversation, Message, ModelConfig, TurnMetrics, TurnResult, reached_token_limit
+from main import main as launch, stop_old_browser_instances
+from runtime import Conversation, Message, ModelConfig, ModelRuntime, TurnMetrics, TurnResult, reached_token_limit, resolve_output_limit, split_model_output
 from web import ChatApplication, LocalServer, main as launch_web, render_markdown
 
 
@@ -20,7 +27,11 @@ class FakeRuntime:
     def __init__(self):
         self.calls = []
 
-    def generate(self, messages: list[Message], cancel_event: threading.Event | None = None) -> TurnResult:
+    def generate(
+        self, messages: list[Message], cancel_event: threading.Event | None = None, *,
+        max_new_tokens: int | None = None, enable_thinking: bool = False, on_text=None,
+        no_output_limit: bool = False,
+    ) -> TurnResult:
         self.calls.append(messages)
         if messages[-1]["content"] == "fail":
             raise RuntimeError("test failure")
@@ -69,6 +80,40 @@ class ConversationTests(unittest.TestCase):
         self.assertFalse(reached_token_limit(torch.tensor([1, 2]), 3, 0))
         self.assertTrue(reached_token_limit(torch.tensor([1, 2, 3]), 3, None))
 
+    def test_thinking_tags_are_split_even_when_incomplete(self):
+        self.assertEqual(split_model_output("<thi", True), ("", ""))
+        self.assertEqual(split_model_output("<think>Plan", True), ("Plan", ""))
+        self.assertEqual(split_model_output("<think>Plan</think>\nAnswer", True), ("Plan", "Answer"))
+        self.assertEqual(split_model_output("Answer", True), ("", "Answer"))
+        self.assertEqual(split_model_output("Answer", False), ("", "Answer"))
+
+    def test_no_output_cap_uses_remaining_context_and_rejects_unknown_or_full_window(self):
+        self.assertEqual(resolve_output_limit(10, 100, 40960, True), 40860)
+        self.assertEqual(resolve_output_limit(10, 100, 40960, False), 10)
+        for context, used in ((None, 100), (100, 100), (100, 101)):
+            with self.assertRaises(ValueError):
+                resolve_output_limit(10, used, context, True)
+        with self.assertRaises(ValueError):
+            resolve_output_limit(10, 95, 100, False)
+
+    def test_no_output_cap_passes_remaining_context_to_generation(self):
+        runtime = ModelRuntime.__new__(ModelRuntime)
+        runtime.config = ModelConfig()
+        runtime._lock = threading.Lock()
+        runtime.tokenizer = MagicMock()
+        runtime.tokenizer.apply_chat_template.return_value = "prompt"
+        runtime.tokenizer.return_value = BatchEncoding({"input_ids": torch.tensor([[1, 2, 3]])})
+        runtime.tokenizer.decode.return_value = "answer"
+        runtime.model = MagicMock()
+        runtime.model.config.max_position_embeddings = 8
+        runtime.model.generation_config.eos_token_id = 0
+        runtime.model.device = torch.device("cpu")
+        runtime.model.generate.return_value = torch.tensor([[1, 2, 3, 7, 7, 7, 7, 7]])
+        result = runtime.generate([{"role": "user", "content": "hi"}], no_output_limit=True)
+        self.assertEqual(runtime.model.generate.call_args.kwargs["max_new_tokens"], 5)
+        self.assertTrue(result.metrics.hit_context_limit)
+        self.assertTrue(result.metrics.hit_token_limit)
+
     def test_benchmark_score_checks_whole_words_and_contradictions(self):
         self.assertTrue(score("It is blue.", "blue", ["red"]))
         self.assertFalse(score("It is reddish.", "red", []))
@@ -87,8 +132,9 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(web_runtime.call_args.args[0].max_new_tokens, 4096)
 
     def test_browser_is_default_and_options_are_forwarded(self):
-        with patch("main.web_main") as web_main:
+        with patch("main.web_main") as web_main, patch("main.stop_old_browser_instances") as stop:
             launch(["--port", "8123", "--model", "custom", "--max-new-tokens", "8"])
+        stop.assert_called_once_with()
         web_main.assert_called_once_with(
             ["--model", "custom", "--max-new-tokens", "8", "--port", "8123"],
             open_browser=True,
@@ -98,9 +144,96 @@ class LauncherTests(unittest.TestCase):
         with patch("main.terminal_main") as terminal_main:
             launch(["--terminal", "--max-new-tokens", "8"])
         terminal_main.assert_called_once_with(["--max-new-tokens", "8"])
-        with patch("main.web_main") as web_main:
+        with patch("main.web_main") as web_main, patch("main.stop_old_browser_instances"):
             launch(["--no-browser"])
         web_main.assert_called_once_with([], open_browser=False)
+
+    def test_only_old_browser_processes_from_this_project_are_stopped(self):
+        root = Path(__file__).resolve().parent.parent
+
+        def process(pid, name, command, cwd):
+            candidate = MagicMock()
+            candidate.pid = pid
+            candidate.info = {"pid": pid, "name": name}
+            candidate.cmdline.return_value = command
+            candidate.cwd.return_value = str(cwd)
+            candidate.username.return_value = "current-user"
+            return candidate
+
+        current = process(100, "python.exe", ["python", "main.py"], root)
+        parent = process(101, "python.exe", ["python", "main.py"], root)
+        current.parents.return_value = [parent]
+        old = process(102, "python.exe", ["python", "main.py", "--port", "8001"], root)
+        old_web = process(103, "python.exe", ["python", str(root / "web.py")], root)
+        terminal = process(104, "python.exe", ["python", "main.py", "--terminal"], root)
+        other_project = process(105, "python.exe", ["python", "main.py"], root.parent)
+        other_script = process(106, "python.exe", ["python", "other.py"], root)
+        other_app = process(107, "other.exe", ["other", "main.py"], root)
+        other_user = process(108, "python.exe", ["python", "main.py"], root)
+        other_user.username.return_value = "another-user"
+        processes = [current, parent, old, old_web, terminal, other_project, other_script, other_app, other_user]
+        with patch("main.psutil.Process", return_value=current), \
+                patch("main.psutil.process_iter", return_value=processes), \
+                patch("main.psutil.wait_procs", return_value=([old, old_web], [])) as wait:
+            stop_old_browser_instances()
+        old.terminate.assert_called_once_with()
+        old_web.terminate.assert_called_once_with()
+        for candidate in (current, parent, terminal, other_project, other_script, other_app, other_user):
+            candidate.terminate.assert_not_called()
+        wait.assert_called_once_with([old, old_web], timeout=5)
+
+    def test_failure_to_stop_an_old_browser_instance_is_reported(self):
+        root = Path(__file__).resolve().parent.parent
+        current = MagicMock(pid=100)
+        current.parents.return_value = []
+        current.username.return_value = "current-user"
+        old = MagicMock(pid=102, info={"pid": 102, "name": "python.exe"})
+        old.cmdline.return_value = ["python", "main.py"]
+        old.cwd.return_value = str(root)
+        old.username.return_value = "current-user"
+        old.terminate.side_effect = psutil.AccessDenied(pid=102)
+        with patch("main.psutil.Process", return_value=current), \
+                patch("main.psutil.process_iter", return_value=[old]), \
+                self.assertRaisesRegex(RuntimeError, "Cannot stop previous browser app"):
+            stop_old_browser_instances()
+
+    def test_old_browser_process_releases_its_port(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "main.py"
+            script.write_text(
+                "import socket, time\n"
+                "server = socket.socket()\n"
+                "server.bind(('127.0.0.1', 0))\n"
+                "server.listen()\n"
+                "print(server.getsockname()[1], flush=True)\n"
+                "time.sleep(60)\n",
+                encoding="utf-8",
+            )
+            child = subprocess.Popen(
+                [sys.executable, str(script)], cwd=root, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True,
+            )
+            descendants = []
+            try:
+                self.assertIsNotNone(child.stdout)
+                assert child.stdout is not None
+                port = int(child.stdout.readline())
+                descendants = psutil.Process(child.pid).children(recursive=True)
+                with patch("main.ROOT", root):
+                    stop_old_browser_instances()
+                child.wait(timeout=5)
+                with socket.socket() as probe:
+                    self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+            finally:
+                for process in descendants:
+                    try:
+                        process.kill()
+                    except psutil.NoSuchProcess:
+                        pass
+                if child.poll() is None:
+                    child.kill()
+                child.communicate(timeout=5)
 
     def test_browser_open_failure_is_reported_and_server_runs(self):
         with patch("web.ModelRuntime"), patch("web.LocalServer") as server_class, \
@@ -171,7 +304,7 @@ class WebTests(unittest.TestCase):
         release = threading.Event()
         original = self.server.application.runtime.generate
 
-        def wait_for_cancel(messages, cancel_event=None):
+        def wait_for_cancel(messages, cancel_event=None, **kwargs):
             started.set()
             if not release.wait(5):
                 raise TimeoutError("test generation was not released")
@@ -205,6 +338,84 @@ class WebTests(unittest.TestCase):
         self.assertEqual(json.loads(body)["messages"], [])
         status, _ = self.request("POST", "/api/message", json.dumps({"text": "next", "request_id": "next"}), headers)
         self.assertEqual(status, 200)
+
+    def test_stream_progress_and_per_message_settings(self):
+        started = threading.Event()
+        answer_started = threading.Event()
+        finish = threading.Event()
+        release = threading.Event()
+        received = {}
+        headers = {"Content-Type": "application/json"}
+        self.request("POST", "/api/reset", "{}", headers)
+
+        def generate(messages, cancel_event=None, **kwargs):
+            received.update(kwargs)
+            kwargs["on_text"]("<think>Working")
+            started.set()
+            if not release.wait(5):
+                raise TimeoutError("test generation was not released")
+            kwargs["on_text"]("</think>Done")
+            answer_started.set()
+            if not finish.wait(5):
+                raise TimeoutError("test answer was not released")
+            return TurnResult("Done", TurnMetrics(10, 4, 1, 1, 0.1), thinking="Working")
+
+        outcomes = []
+        with patch.object(self.server.application.runtime, "generate", side_effect=generate):
+            worker = threading.Thread(target=lambda: outcomes.append(self.request(
+                "POST", "/api/message", json.dumps({
+                    "text": "first", "request_id": "stream",
+                    "max_new_tokens": 64, "enable_thinking": True,
+                }), headers,
+            )))
+            worker.start()
+            try:
+                self.assertTrue(started.wait(5))
+                status, body = self.request("GET", "/api/progress?request_id=stream")
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), {"active": True, "thinking": "Working", "answer": ""})
+                self.assertEqual(received["max_new_tokens"], 64)
+                self.assertTrue(received["enable_thinking"])
+                release.set()
+                self.assertTrue(answer_started.wait(5))
+                status, body = self.request("GET", "/api/progress?request_id=stream")
+                self.assertEqual(json.loads(body), {"active": True, "thinking": "Working", "answer": "Done"})
+            finally:
+                release.set()
+                finish.set()
+                worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(outcomes[0][0], 200)
+        state = json.loads(outcomes[0][1])
+        self.assertIn("Working", state["messages"][1]["thinking_html"])
+        self.assertEqual(state["messages"][1]["content"], "Done")
+        status, body = self.request("GET", "/api/progress?request_id=stream")
+        self.assertFalse(json.loads(body)["active"])
+
+    def test_invalid_generation_settings_are_rejected(self):
+        headers = {"Content-Type": "application/json"}
+        for settings in ({"max_new_tokens": 0}, {"max_new_tokens": True},
+                         {"max_new_tokens": 32769}, {"enable_thinking": "true"},
+                         {"no_output_limit": "true"}):
+            body = json.dumps({"text": "test", "request_id": "invalid", **settings})
+            status, _ = self.request("POST", "/api/message", body, headers)
+            self.assertEqual(status, 400)
+
+    def test_no_output_cap_is_forwarded_without_changing_limited_default(self):
+        headers = {"Content-Type": "application/json"}
+        self.request("POST", "/api/reset", "{}", headers)
+        with patch.object(self.server.application.runtime, "generate", wraps=self.server.application.runtime.generate) as generate:
+            status, _ = self.request("POST", "/api/message", json.dumps({
+                "text": "test", "request_id": "unlimited", "no_output_limit": True,
+            }), headers)
+            self.assertEqual(status, 200)
+            self.assertTrue(generate.call_args.kwargs["no_output_limit"])
+            status, _ = self.request("POST", "/api/message", json.dumps({
+                "text": "test", "request_id": "limited", "max_new_tokens": 64,
+            }), headers)
+            self.assertEqual(status, 200)
+            self.assertFalse(generate.call_args.kwargs["no_output_limit"])
+            self.assertEqual(generate.call_args.kwargs["max_new_tokens"], 64)
 
 
 if __name__ == "__main__":

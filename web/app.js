@@ -49,6 +49,11 @@ function drawChart(rows) {
 function render(state) {
   const rows = state.statistics;
   const latest = rows.at(-1);
+  if (!$("token-limit").dataset.initialized) {
+    $("token-limit").value = state.default_max_new_tokens;
+    $("token-limit").max = state.max_output_tokens;
+    $("token-limit").dataset.initialized = "true";
+  }
   $("model-name").textContent = `${state.model_name} · CPU`;
   $("turn-count").textContent = `${rows.length} ${rows.length === 1 ? "TURN" : "TURNS"}`;
   $("total-input").textContent = (latest?.cumulative_input_tokens ?? 0).toLocaleString();
@@ -74,7 +79,19 @@ function render(state) {
     const content = document.createElement("div");
     content.className = "markdown";
     content.innerHTML = message.html;
-    body.append(label, content);
+    body.append(label);
+    if (message.role === "assistant" && message.thinking_html) {
+      const details = document.createElement("details");
+      details.className = "thinking";
+      const summary = document.createElement("summary");
+      summary.textContent = "Thinking";
+      const thinking = document.createElement("div");
+      thinking.className = "markdown";
+      thinking.innerHTML = message.thinking_html;
+      details.append(summary, thinking);
+      body.appendChild(details);
+    }
+    body.append(content);
     if (message.role === "assistant") {
       const row = rows[Math.floor(index / 2)];
       const meta = document.createElement("div");
@@ -85,7 +102,9 @@ function render(state) {
       if (row.hit_token_limit) {
         const warning = document.createElement("div");
         warning.className = "limit-warning";
-        warning.textContent = "Response reached the output token limit and may be incomplete. Increase --max-new-tokens for longer replies.";
+        warning.textContent = row.hit_context_limit
+          ? "Response reached the model's context window and may be incomplete. Start a new chat to free context."
+          : "Response reached the output token limit and may be incomplete. Increase the output token limit for longer replies.";
         body.appendChild(warning);
       }
     }
@@ -107,7 +126,7 @@ function showError(error) {
   $("error").hidden = false;
 }
 
-function showPending(text, requestId) {
+function showPending(text, requestId, thinkingEnabled) {
   const container = $("conversation");
   $("welcome").hidden = true;
   const node = document.createElement("article");
@@ -151,29 +170,82 @@ function showPending(text, requestId) {
   body.append(label, content, status);
   node.append(avatar, body);
   container.append(node);
+  const preview = document.createElement("article");
+  preview.className = "message assistant live-preview";
+  const previewAvatar = document.createElement("div");
+  previewAvatar.className = "avatar";
+  previewAvatar.textContent = "✳";
+  const previewBody = document.createElement("div");
+  previewBody.className = "message-body";
+  const previewLabel = document.createElement("div");
+  previewLabel.className = "message-label";
+  previewLabel.textContent = $("model-name").textContent.replace(" · CPU", "");
+  const thinking = document.createElement("details");
+  thinking.className = "thinking";
+  thinking.open = true;
+  thinking.hidden = true;
+  const summary = document.createElement("summary");
+  summary.textContent = "Thinking";
+  const thinkingText = document.createElement("div");
+  thinkingText.className = "live-text";
+  thinking.append(summary, thinkingText);
+  const answer = document.createElement("div");
+  answer.className = "live-text";
+  previewBody.append(previewLabel, thinking, answer);
+  preview.append(previewAvatar, previewBody);
+  preview.hidden = true;
+  container.append(preview);
   container.scrollTop = container.scrollHeight;
-  return {node, timer, cancel, interval};
+  return {node, timer, cancel, interval, preview, thinking, thinkingText, answer, thinkingEnabled};
+}
+
+async function pollProgress(pending, requestId) {
+  if (currentRequest !== pending) return;
+  try {
+    const progress = await request(`/api/progress?request_id=${encodeURIComponent(requestId)}`);
+    if (currentRequest !== pending) return;
+    if (progress.active) {
+      pending.preview.hidden = !progress.thinking && !progress.answer;
+      pending.thinking.hidden = !pending.thinkingEnabled || !progress.thinking;
+      pending.thinkingText.textContent = progress.thinking;
+      pending.answer.textContent = progress.answer;
+    }
+    pending.pollTimer = setTimeout(() => pollProgress(pending, requestId), 400);
+  } catch (error) {
+    if (currentRequest === pending) showError(new Error(`Live updates unavailable: ${error.message}`));
+  }
 }
 
 $("form").addEventListener("submit", async event => {
   event.preventDefault();
   const text = $("message").value;
   if (busy || !text.trim()) return;
+  const noOutputLimit = $("no-output-limit").checked;
+  if (!noOutputLimit && !$("token-limit").reportValidity()) return;
+  const thinkingEnabled = $("enable-thinking").checked;
   $("error").hidden = true;
   setBusy(true);
   const requestId = crypto.randomUUID();
-  currentRequest = showPending(text, requestId);
+  currentRequest = showPending(text, requestId, thinkingEnabled);
+  const pending = currentRequest;
   $("message").value = "";
   $("message").style.height = "";
   $("message").focus();
   try {
-    render(await request("/api/message", {text, request_id: requestId}));
+    pending.pollTimer = setTimeout(() => pollProgress(pending, requestId), 200);
+    render(await request("/api/message", {
+      text, request_id: requestId,
+      ...(noOutputLimit ? {} : {max_new_tokens: Number($("token-limit").value)}),
+      no_output_limit: noOutputLimit, enable_thinking: thinkingEnabled
+    }));
   } catch (error) {
     currentRequest.timer.textContent = error.cancelled ? "Cancelled · not added to conversation" : "Not sent · not added to conversation";
     currentRequest.cancel.remove();
+    currentRequest.preview.remove();
     if (!error.cancelled) showError(error);
   } finally {
     clearInterval(currentRequest.interval);
+    clearTimeout(currentRequest.pollTimer);
     currentRequest = null;
     setBusy(false);
     $("message").focus();
@@ -188,6 +260,9 @@ $("message").addEventListener("keydown", event => {
 $("message").addEventListener("input", event => {
   event.target.style.height = "auto";
   event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
+});
+$("no-output-limit").addEventListener("change", event => {
+  $("token-limit").disabled = event.target.checked;
 });
 $("reset").addEventListener("click", async () => {
   if (busy) return;

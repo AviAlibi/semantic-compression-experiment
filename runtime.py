@@ -4,13 +4,14 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import Event, Lock
 from time import perf_counter
-from typing import Protocol, TypedDict
+from typing import Callable, Protocol, TypedDict
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, StoppingCriteria, StoppingCriteriaList
+from transformers import AutoModelForCausalLM, AutoTokenizer, StoppingCriteria, StoppingCriteriaList, TextStreamer
 
 
 DEFAULT_SYSTEM_PROMPT = "You are a helpful, concise assistant."
+MAX_OUTPUT_TOKENS = 32768
 
 
 class Message(TypedDict):
@@ -36,6 +37,7 @@ class TurnMetrics:
     generation_seconds: float
     time_to_first_token_seconds: float | None
     hit_token_limit: bool = False
+    hit_context_limit: bool = False
 
     @property
     def tokens_per_second(self) -> float | None:
@@ -51,6 +53,7 @@ class TurnMetrics:
 class TurnResult:
     response: str
     metrics: TurnMetrics
+    thinking: str = ""
 
 
 class InferenceRuntime(Protocol):
@@ -60,11 +63,28 @@ class InferenceRuntime(Protocol):
     @property
     def load_seconds(self) -> float: ...
 
-    def generate(self, messages: list[Message], cancel_event: Event | None = None) -> TurnResult: ...
+    def generate(
+        self, messages: list[Message], cancel_event: Event | None = None, *,
+        max_new_tokens: int | None = None, enable_thinking: bool = False,
+        on_text: Callable[[str], None] | None = None, no_output_limit: bool = False,
+    ) -> TurnResult: ...
 
 
 class GenerationCancelled(Exception):
     pass
+
+
+def split_model_output(text: str, enable_thinking: bool) -> tuple[str, str]:
+    if not enable_thinking:
+        return "", text.strip()
+    text = text.lstrip()
+    opening = "<think>"
+    if opening.startswith(text):
+        return "", ""
+    if not text.startswith(opening):
+        return "", text.strip()
+    thinking, separator, answer = text[len(opening):].partition("</think>")
+    return thinking.strip(), answer.strip() if separator else ""
 
 
 def reached_token_limit(
@@ -76,6 +96,23 @@ def reached_token_limit(
     return int(generated[-1].item()) not in end_tokens
 
 
+def resolve_output_limit(
+    requested: int, input_tokens: int, context_limit: int | None, no_output_limit: bool,
+) -> int:
+    if no_output_limit:
+        if not isinstance(context_limit, int) or isinstance(context_limit, bool) or context_limit <= 0:
+            raise ValueError("This model does not report a usable context window; choose an output token limit")
+        remaining = context_limit - input_tokens
+        if remaining <= 0:
+            raise ValueError("The conversation fills the model's context window; start a new chat")
+        return remaining
+    if not 1 <= requested <= MAX_OUTPUT_TOKENS:
+        raise ValueError(f"Output token limit must be between 1 and {MAX_OUTPUT_TOKENS}")
+    if isinstance(context_limit, int) and input_tokens + requested > context_limit:
+        raise ValueError(f"Input and output limit exceed the model's {context_limit}-token context window")
+    return requested
+
+
 class CancelStoppingCriteria(StoppingCriteria):
     def __init__(self, event: Event) -> None:
         self.event = event
@@ -84,19 +121,23 @@ class CancelStoppingCriteria(StoppingCriteria):
         return torch.full((input_ids.shape[0],), self.event.is_set(), dtype=torch.bool, device=input_ids.device)
 
 
-class FirstTokenTimer:
-    def __init__(self) -> None:
-        self._prompt_seen = False
+class GenerationStreamer(TextStreamer):
+    def __init__(self, tokenizer, on_text: Callable[[str], None] | None) -> None:
+        super().__init__(tokenizer, skip_prompt=True, skip_special_tokens=True)
         self.first_token_time: float | None = None
+        self._prompt_seen = False
+        self.on_text = on_text
 
     def put(self, value: torch.Tensor) -> None:
         if not self._prompt_seen:
             self._prompt_seen = True
         elif self.first_token_time is None and value.numel() > 0:
             self.first_token_time = perf_counter()
+        super().put(value)
 
-    def end(self) -> None:
-        pass
+    def on_finalized_text(self, text: str, stream_end: bool = False) -> None:
+        if self.on_text is not None and text:
+            self.on_text(text)
 
 
 class ModelRuntime:
@@ -118,22 +159,29 @@ class ModelRuntime:
         self.model.eval()
         self.load_seconds = perf_counter() - start
 
-    def generate(self, messages: list[Message], cancel_event: Event | None = None) -> TurnResult:
+    def generate(
+        self, messages: list[Message], cancel_event: Event | None = None, *,
+        max_new_tokens: int | None = None, enable_thinking: bool = False,
+        on_text: Callable[[str], None] | None = None, no_output_limit: bool = False,
+    ) -> TurnResult:
+        requested = self.config.max_new_tokens if max_new_tokens is None else max_new_tokens
         with self._lock:
             if cancel_event is not None and cancel_event.is_set():
                 raise GenerationCancelled()
             start = perf_counter()
             prompt = self.tokenizer.apply_chat_template(
                 messages, tokenize=False, add_generation_prompt=True,
-                enable_thinking=False,
+                enable_thinking=enable_thinking,
             )
             if not isinstance(prompt, str):
                 raise TypeError("The tokenizer did not return a text chat prompt")
             inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
             input_tokens = int(inputs.input_ids.shape[1])
-            timer = FirstTokenTimer()
+            context_limit = getattr(self.model.config, "max_position_embeddings", None)
+            limit = resolve_output_limit(requested, input_tokens, context_limit, no_output_limit)
+            timer = GenerationStreamer(self.tokenizer, on_text)
             options = {
-                "max_new_tokens": self.config.max_new_tokens,
+                "max_new_tokens": limit,
                 "do_sample": self.config.do_sample,
                 "return_dict_in_generate": False,
                 "streamer": timer,
@@ -156,11 +204,15 @@ class ModelRuntime:
             if not isinstance(output, torch.Tensor):
                 raise TypeError("Expected generation to return token IDs")
             generated = output[0, input_tokens:]
-            response = self.tokenizer.decode(
+            decoded = self.tokenizer.decode(
                 generated, skip_special_tokens=True
             ).strip()
+            thinking, response = split_model_output(decoded, enable_thinking)
             end = perf_counter()
             first = timer.first_token_time
+            hit_limit = reached_token_limit(
+                generated, limit, self.model.generation_config.eos_token_id,
+            )
             return TurnResult(
                 response=response,
                 metrics=TurnMetrics(
@@ -171,11 +223,10 @@ class ModelRuntime:
                     time_to_first_token_seconds=(
                         first - generation_start if first is not None else None
                     ),
-                    hit_token_limit=reached_token_limit(
-                        generated, self.config.max_new_tokens,
-                        self.model.generation_config.eos_token_id,
-                    ),
+                    hit_token_limit=hit_limit,
+                    hit_context_limit=hit_limit and no_output_limit,
                 ),
+                thinking=thinking,
             )
 
 
