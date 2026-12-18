@@ -68,13 +68,54 @@ The graph compares input tokens for each request with cumulative input and cumul
 
 ## Baseline benchmark
 
+The in-progress benchmark framework supports **context recall**, **context mutation**, **context scaling**, **longitudinal conversations**, **standalone code generation**, and **contextual coding** using the original model:
+
+```powershell
+py -m benchmarks.benchmark --mode baseline
+```
+
+By default this runs the development recall, mutation, and scaling cases 10 times with greedy generation on CPU. Use `--dataset evaluation`, `--category context_recall`, `--category context_mutation`, `--category context_scaling`, `--case CASE_ID`, `--runs 1`, or `--timeout 60` to select a smaller or different run. Each run creates a unique directory under `data\benchmark-results` containing configuration and hardware metadata, individual JSON records, and JSON/CSV summaries; previous results are not overwritten. Check the recorded responses and validation outcomes, not just aggregate accuracy.
+
+Warm runs load the model once and perform one unrecorded warmup. Add `--execution cold` to reload the model for each case repetition without a warmup. Cold reports include model load time and the sum of load and response time; their results are stored separately from warm runs. This does not clear operating-system or process-level caches and is not a full machine cold boot. Longitudinal cold runs load once per conversation, not once per turn.
+
+For scaling, `--context-size 1024` sets an input-token target (default 256); the tokenizer measures the actual input, which can be slightly below the target. `--position beginning`, `middle`, `end`, or `multiple` places the fact within the added context. `--context-size max` reserves the configured output limit and targets the remaining model window. Large contexts may take substantial time and memory. Cases that cannot fit are recorded as skipped, not silently truncated.
+
+Run a longitudinal conversation separately with `py -m benchmarks.benchmark --category longitudinal --conversation-length 10 --runs 1`. The length controls follow-up interactions after the initial fact; model-generated responses remain in the growing history. Try lengths 10, 25, 50, 100, or 200 as resources allow. Each interaction is recorded, along with cumulative tokens and timings. These longer cases are excluded from the default run. Context-window errors stop the conversation rather than silently truncating it.
+
+### Code benchmarks
+
+Code cases are excluded from the default run. Start Docker Desktop with its local Linux engine and make a trusted `python:3.12-slim` image available locally (for example, `docker pull python:3.12-slim`). Then run:
+
+```powershell
+py -m benchmarks.benchmark --category code_generation --case dev-code-deduplicate --runs 1 --max-new-tokens 512
+py -m benchmarks.benchmark --category contextual_coding --case dev-context-active-users --runs 1 --max-new-tokens 512
+```
+
+Omit `--case` to run a category's entire dataset, or use `--dataset evaluation` for the evaluation cases. The default 16-token output limit is usually too small for code. Use `--sandbox-image` to select another trusted local Linux Python image; its resolved immutable image ID is recorded. Docker and the image are checked before the model loads. Remote Docker engines are rejected.
+
+Each hidden check executes in a fresh container without external networking or host mounts, with a read-only filesystem, a non-root user, reduced privileges, bounded temporary storage, CPU, memory, process and output limits, and a hard validation timeout. Containers share the engine's kernel; they are not a security guarantee against hostile code or a substitute for a hardened dedicated environment. Expected answers stay outside the container, and hidden checks are not sent to the model. Reports include raw responses, extracted source, individual check outcomes, functional accuracy, and separate requirement compliance. Import-statement compliance is a static check and does not detect every indirect import. Validation time is recorded separately from inference; container resource use is not included in process RSS.
+
+The datasets are intentionally small and do not yet meet the specification's full coverage. Comparative reporting, summarization, and semantic compression are **not implemented**. Scaling currently runs one configured size and position per invocation. The inference timeout is cooperative at token boundaries, not a hard deadline. RAM is sampled process RSS; VRAM, context-specific memory, submission-to-first-token time, and separate prompt-processing and generation-only times are recorded as unavailable. Serialized context size measures UTF-8 JSON, not Python object memory. Summary accuracy includes failed checks in completed cases but excludes infrastructure errors, skipped cases, and inference timeouts, which are reported separately.
+
+The original quick recall benchmark remains available:
+
 ```powershell
 py benchmark.py
 ```
 
-The benchmark runs one warmup, then four fixed, controlled recall questions using scripted previous conversation turns. It uses greedy generation, CPU, a fixed seed, and a 16-token output limit. It records model/tokenizer hashes, scenario version, settings, model-load time, per-scenario token counts, timings, responses, and a simple exact-word recall score in `data\baseline.json`. Pass `--output` to choose another report location and `--max-new-tokens` to adjust the limit.
+It runs one warmup, then four fixed recall questions using scripted previous conversation turns. It uses greedy generation, CPU, a fixed seed, and a 16-token output limit. Results are saved to a uniquely named `data\baseline-<id>.json`. Pass `--output` to choose a new report path and `--max-new-tokens` to adjust the limit; an existing report is never overwritten.
 
 The cases are deliberately small and synthetic. The word-based scorer rejects specified contradictory colors but cannot judge all natural-language answers; inspect responses as well as scores. One warmup does not eliminate all machine or cache variability. Model-load time is measured separately; request timings are warmed and exclude loading. No compression or net performance improvement is claimed.
+
+For a roughly 10-minute CPU workload:
+
+```powershell
+py benchmark.py --long
+```
+
+This works through eight sections of a longer problem about local-model context, repeating them until at least 600 seconds have elapsed after warmup. Each section is an independent request, not a continuation of the previous answer. The current request finishes before the timer is checked, so the run may exceed 10 minutes; model loading and warmup are additional. Progress appears after each section. The default limit is 64 output tokens per section, so an answer may be cut short; `--max-new-tokens` can change it. Use `--duration-seconds` to choose a different target.
+
+The long workload saves its prompts, responses, token counts, and timings to a uniquely named `data\long-benchmark-<id>.json`, separate from the quick baseline. It measures sustained generation, not answer correctness or recall, and the number of completed sections depends on the machine. Interrupting it before completion does not save a report.
 
 ## Tests
 
@@ -83,3 +124,10 @@ py -m unittest discover -s tests -v
 ```
 
 The automated tests use a fake runtime for conversation and HTTP behavior; the benchmark and a real chat turn exercise the local model. Generated reports and model files are ignored by Git.
+
+To include the Docker integration tests, start Docker and ensure `python:3.12-slim` is available locally, then run:
+
+```powershell
+$env:SEMANTIC_DOCKER_TESTS = "1"
+py -m unittest discover -s tests -v
+```

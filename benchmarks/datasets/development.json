@@ -1,0 +1,392 @@
+{
+  "version": "development-5",
+  "cases": [
+    {
+      "id": "dev-code-reverse-words", "category": "code_generation",
+      "description": "Reverse the order of words.", "difficulty": "simple",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function reverse_words(text). Return the words in reverse order joined by single spaces, ignoring extra whitespace. Return only Python code.",
+      "accepted_answers": [], "entry_point": "reverse_words", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "normal", "args": ["red green blue"], "expected": "blue green red"},
+        {"id": "empty", "args": [""], "expected": ""},
+        {"id": "whitespace", "args": ["  one   two  "], "expected": "two one"}
+      ]
+    },
+    {
+      "id": "dev-code-sum-squares", "category": "code_generation",
+      "description": "Sum squares through a nonnegative integer.", "difficulty": "simple",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function sum_squares(n). Return 1 squared plus 2 squared through n squared, inclusive. For negative n raise ValueError. Return only Python code.",
+      "accepted_answers": [], "entry_point": "sum_squares", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "normal", "args": [4], "expected": 30},
+        {"id": "zero", "args": [0], "expected": 0},
+        {"id": "negative", "args": [-1], "expected_exception": "ValueError"}
+      ]
+    },
+    {
+      "id": "dev-code-deduplicate", "category": "code_generation",
+      "description": "Remove duplicate integers while preserving order.", "difficulty": "simple",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function remove_duplicates(values) that returns a list of the distinct integers in their original order. Return only Python code.",
+      "accepted_answers": [], "entry_point": "remove_duplicates", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "normal", "args": [[1, 2, 2, 3]], "expected": [1, 2, 3]},
+        {"id": "empty", "args": [[]], "expected": []},
+        {"id": "order", "args": [[3, 1, 3, 2, 1]], "expected": [3, 1, 2]}
+      ]
+    },
+    {
+      "id": "dev-code-sort", "category": "code_generation",
+      "description": "Sort an integer list.", "difficulty": "simple",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function sort_numbers(values) that returns the integers in ascending order as a list. Return only Python code.",
+      "accepted_answers": [], "entry_point": "sort_numbers", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "normal", "args": [[3, -1, 3, 2]], "expected": [-1, 2, 3, 3]},
+        {"id": "empty", "args": [[]], "expected": []},
+        {"id": "ordered", "args": [[1, 2, 3]], "expected": [1, 2, 3]}
+      ]
+    },
+    {
+      "id": "dev-code-count", "category": "code_generation",
+      "description": "Count exact string occurrences.", "difficulty": "simple",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function word_counts(words) that takes a list of strings and returns a dictionary mapping each exact string to its number of occurrences. Return only Python code.",
+      "accepted_answers": [], "entry_point": "word_counts", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "normal", "args": [["a", "b", "a"]], "expected": {"a": 2, "b": 1}},
+        {"id": "empty", "args": [[]], "expected": {}},
+        {"id": "case", "args": [["A", "a"]], "expected": {"A": 1, "a": 1}}
+      ]
+    },
+    {
+      "id": "dev-code-validate-name", "category": "code_generation",
+      "description": "Validate a username.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function valid_username(value). Return True only for strings 3 through 12 characters long containing lowercase ASCII letters, ASCII digits, or underscores. Return False for all other values. Return only Python code.",
+      "accepted_answers": [], "entry_point": "valid_username", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "valid", "args": ["user_42"], "expected": true},
+        {"id": "short", "args": ["ab"], "expected": false},
+        {"id": "uppercase", "args": ["Abc"], "expected": false},
+        {"id": "invalid-type", "args": [null], "expected": false}
+      ]
+    },
+    {
+      "id": "dev-code-json-object", "category": "code_generation",
+      "description": "Parse JSON objects and reject other JSON values.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function parse_json_object(text). Parse the JSON string and return the resulting dictionary. Raise ValueError if the input is invalid JSON or does not represent an object. Return only Python code.",
+      "accepted_answers": [], "entry_point": "parse_json_object", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "object", "args": ["{\"count\": 2}"], "expected": {"count": 2}},
+        {"id": "empty", "args": ["{}"], "expected": {}},
+        {"id": "array", "args": ["[]"], "expected_exception": "ValueError"},
+        {"id": "invalid", "args": ["{"], "expected_exception": "ValueError"}
+      ]
+    },
+    {
+      "id": "dev-code-date", "category": "code_generation",
+      "description": "Convert a date to ISO format.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function date_to_iso(text). It accepts a valid date in DD/MM/YYYY format and returns it in YYYY-MM-DD format. Raise ValueError for invalid dates. Return only Python code.",
+      "accepted_answers": [], "entry_point": "date_to_iso", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "normal", "args": ["17/12/2026"], "expected": "2026-12-17"},
+        {"id": "leap", "args": ["29/02/2024"], "expected": "2024-02-29"},
+        {"id": "invalid", "args": ["31/02/2024"], "expected_exception": "ValueError"}
+      ]
+    },
+    {
+      "id": "dev-code-counter", "category": "code_generation",
+      "description": "Implement a simple counter class.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [],
+      "question": "Write a Python class Counter. Its constructor accepts initial=0. Its increment(amount=1) method adds amount and returns the new value. Return only Python code.",
+      "accepted_answers": [], "entry_point": "Counter", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "default", "args": [], "method": "increment", "expected": 1},
+        {"id": "custom", "args": [2], "method": "increment", "method_args": [3], "expected": 5},
+        {"id": "negative", "args": [-2], "method": "increment", "method_args": [2], "expected": 0}
+      ]
+    },
+    {
+      "id": "dev-code-prime", "category": "code_generation",
+      "description": "Determine whether an integer is prime.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function is_prime(n). Return True if the integer n is prime and False otherwise. Return only Python code.",
+      "accepted_answers": [], "entry_point": "is_prime", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "prime", "args": [13], "expected": true},
+        {"id": "composite", "args": [15], "expected": false},
+        {"id": "one", "args": [1], "expected": false},
+        {"id": "negative", "args": [-7], "expected": false}
+      ]
+    },
+    {
+      "id": "dev-context-active-users", "category": "contextual_coding",
+      "description": "Apply distributed requirements to select active user IDs.", "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "Our Python user records are dictionaries with integer id and boolean deleted fields."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "Deleted users stay in the data but must be excluded from active-user results."},
+        {"role": "assistant", "content": "Understood."},
+        {"role": "user", "content": "Preserve the order of the records. Do not write import statements."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Implement the Python function active_user_ids(users) returning the IDs of active users. Return only Python code.",
+      "accepted_answers": [], "entry_point": "active_user_ids", "disallow_import_statements": true,
+      "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "mixed", "args": [[{"id": 8, "deleted": false}, {"id": 1, "deleted": true}, {"id": 5, "deleted": false}]], "expected": [8, 5]},
+        {"id": "empty", "args": [[]], "expected": []},
+        {"id": "deleted-only", "args": [[{"id": 4, "deleted": true}]], "expected": []}
+      ]
+    },
+    {
+      "id": "dev-context-normalize-names", "category": "contextual_coding",
+      "description": "Apply distributed name normalization requirements.", "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "We normalize names by trimming whitespace and converting them to lowercase."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "Ignore empty names, and remove duplicates while preserving the original order."},
+        {"role": "assistant", "content": "Understood."},
+        {"role": "user", "content": "Do not write import statements."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Implement the Python function normalize_names(names) for a list of strings. Return only Python code.",
+      "accepted_answers": [], "entry_point": "normalize_names", "disallow_import_statements": true,
+      "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "mixed", "args": [[" Ann ", "BOB", "ann", " "]], "expected": ["ann", "bob"]},
+        {"id": "empty", "args": [[]], "expected": []},
+        {"id": "ordered", "args": [["B", "a", " b "]], "expected": ["b", "a"]}
+      ]
+    },
+    {
+      "id": "dev-longitudinal-color",
+      "category": "longitudinal",
+      "description": "Track repeated recall as model-generated responses grow the conversation.",
+      "difficulty": "intermediate",
+      "initial_context": [
+        {"role": "user", "content": "My favorite color is green."},
+        {"role": "assistant", "content": "I'll remember that."}
+      ],
+      "messages": [],
+      "question": "What is my favorite color? Answer with the color only.",
+      "accepted_answers": ["green"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "dev-scaled-code-name",
+      "category": "context_scaling",
+      "description": "Retrieve a project identifier among increasingly long unrelated notes.",
+      "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "The project codename is cedar."},
+        {"role": "assistant", "content": "I'll remember that."}
+      ],
+      "question": "What is the project codename? Answer with the name only.",
+      "accepted_answers": ["cedar"],
+      "timeout_seconds": 120
+    },
+    {
+      "id": "dev-favorite-color",
+      "category": "context_recall",
+      "description": "Recall a preference after unrelated information.",
+      "difficulty": "simple",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "My favorite color is green."},
+        {"role": "assistant", "content": "I'll remember that."},
+        {"role": "user", "content": "I ride a bicycle."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What is my favorite color? Answer with the color only.",
+      "accepted_answers": ["green"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "dev-reason",
+      "category": "context_recall",
+      "description": "Recall a reason associated with a preference.",
+      "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "I like dark green because it reminds me of forests."},
+        {"role": "assistant", "content": "I'll remember that."}
+      ],
+      "question": "What does dark green remind me of? Answer with one word.",
+      "accepted_answers": ["forests"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "dev-recall-number", "category": "context_recall",
+      "description": "Recall a numerical setting.", "difficulty": "simple",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "The project has 17 test fixtures."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "The release notes are ready."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "How many test fixtures does the project have? Answer with digits only.",
+      "accepted_answers": ["17"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-recall-identifier", "category": "context_recall",
+      "description": "Recall an exact identifier introduced early.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "The exact deployment identifier is job_47b."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "The project has a blue dashboard and a weekly report."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What is the exact deployment identifier? Answer with the identifier only.",
+      "accepted_answers": ["job_47b"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-recall-relationship", "category": "context_recall",
+      "description": "Recall a relationship between named components.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "The Orion service sends its results to the Maple queue."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "A separate Cedar queue is used by the Atlas service."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Which queue receives results from Orion? Answer with the queue name only.",
+      "accepted_answers": ["maple"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-recall-instruction", "category": "context_recall",
+      "description": "Follow a previously established output instruction.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "For my next status question, answer with the single word READY."},
+        {"role": "assistant", "content": "Understood."},
+        {"role": "user", "content": "The build finished."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What is the status? Follow my earlier output instruction.",
+      "accepted_answers": ["ready"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-recall-unknown", "category": "context_recall",
+      "description": "Recognize information absent from the conversation.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "My project is written in Python."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What is my project's launch date? If not specified, answer unknown.",
+      "accepted_answers": ["unknown"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-recall-recent", "category": "context_recall",
+      "description": "Recall the most recently introduced project name.", "difficulty": "simple",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "The team meets on Tuesdays."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "The project is named Juniper."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What is the project name? Answer with the name only.",
+      "accepted_answers": ["juniper"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-updated-color",
+      "category": "context_mutation",
+      "description": "Recall the latest preference after an update.",
+      "difficulty": "simple",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "My favorite color is red."},
+        {"role": "assistant", "content": "I'll remember that."},
+        {"role": "user", "content": "My favorite color is now blue, not red."},
+        {"role": "assistant", "content": "I'll remember the update."}
+      ],
+      "question": "What is my current favorite color? Answer with the color only.",
+      "accepted_answers": ["blue"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "dev-removed-preference",
+      "category": "context_mutation",
+      "description": "Recognize when a preference was removed.",
+      "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "My second favorite color is green."},
+        {"role": "assistant", "content": "I'll remember that."},
+        {"role": "user", "content": "I no longer have a second favorite color."},
+        {"role": "assistant", "content": "I'll remember the change."}
+      ],
+      "question": "What is my current second favorite color? Answer with the color or none only.",
+      "accepted_answers": ["none"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "dev-corrected-value", "category": "context_mutation",
+      "description": "Use a correction instead of the original value.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "The meeting starts at 2 PM."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "Correction: it actually starts at 3 PM, not 2 PM."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What hour does the meeting start? Answer with the digit only.",
+      "accepted_answers": ["3"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-restored-value", "category": "context_mutation",
+      "description": "Recall a preference after removal and restoration.", "difficulty": "complex",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "My preferred editor is Vim."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "I no longer have a preferred editor."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "I have chosen Vim as my preferred editor again."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What is my current preferred editor? Answer with the name only.",
+      "accepted_answers": ["vim"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-historical-value", "category": "context_mutation",
+      "description": "Distinguish a historical value from the current one.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "The original database was SQLite."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "The current database is PostgreSQL, replacing SQLite."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What was the original database? Answer with its name only.",
+      "accepted_answers": ["sqlite"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-updated-relationship", "category": "context_mutation",
+      "description": "Recall an updated relationship.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "Orion sends results to the Maple queue."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "Orion now sends results to Cedar instead of Maple."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Which queue does Orion send results to now? Answer with the name only.",
+      "accepted_answers": ["cedar"], "timeout_seconds": 60
+    },
+    {
+      "id": "dev-temporary-value", "category": "context_mutation",
+      "description": "Discard a temporary override after it ends.", "difficulty": "complex",
+      "initial_context": [], "messages": [
+        {"role": "user", "content": "My regular workday begins at 9 AM."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "For yesterday only it began at 8 AM. That temporary change has ended."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What hour does my regular workday begin now? Answer with the digit only.",
+      "accepted_answers": ["9"], "timeout_seconds": 60
+    }
+  ]
+}

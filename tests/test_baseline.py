@@ -13,7 +13,7 @@ import psutil
 import torch
 from transformers import BatchEncoding
 
-from benchmark import score
+from benchmark import LONG_PROBLEM, LONG_SECTIONS, main as launch_benchmark, run_long_benchmark, score
 from chat import main as launch_terminal
 from main import main as launch, stop_old_browser_instances
 from runtime import Conversation, Message, ModelConfig, ModelRuntime, TurnMetrics, TurnResult, reached_token_limit, resolve_output_limit, split_model_output
@@ -118,6 +118,58 @@ class ConversationTests(unittest.TestCase):
         self.assertTrue(score("It is blue.", "blue", ["red"]))
         self.assertFalse(score("It is reddish.", "red", []))
         self.assertFalse(score("Blue, not red.", "blue", ["red"]))
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_long_workload_runs_until_target_and_repeats_sections(self):
+        runtime = FakeRuntime()
+        with patch("benchmark.perf_counter", side_effect=[0, 60, 120, 180, 240, 300, 360, 420, 480, 601]):
+            report = run_long_benchmark(runtime, 600)
+        self.assertEqual(report["target_seconds"], 600)
+        self.assertEqual(report["elapsed_seconds"], 601)
+        self.assertEqual(len(report["runs"]), 9)
+        self.assertEqual(report["total_input_tokens"], 450)
+        self.assertEqual(report["total_output_tokens"], 45)
+        self.assertEqual(report["tokens_per_second"], 5)
+        self.assertEqual(report["runs"][0]["section"], report["runs"][8]["section"])
+        self.assertEqual(runtime.calls[0][-1]["content"], f"{LONG_PROBLEM}\n\n{LONG_SECTIONS[0]}")
+        self.assertTrue(all(len(messages) == 2 for messages in runtime.calls))
+
+    def test_long_and_quick_reports_keep_separate_defaults(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for long_mode, expected_tokens in ((False, 16), (True, 64)):
+                output = Path(directory) / f"{long_mode}.json"
+                args = ["benchmark.py", "--output", str(output)]
+                if long_mode:
+                    args += ["--long", "--duration-seconds", "600"]
+                runtime = FakeRuntime()
+                with patch("sys.argv", args), \
+                        patch("benchmark.ModelRuntime", return_value=runtime) as model, \
+                        patch("benchmark.sha256", return_value="hash"), \
+                        patch("benchmark.perf_counter", side_effect=[0, 601]):
+                    launch_benchmark()
+                report = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual(model.call_args.args[0].max_new_tokens, expected_tokens)
+                if long_mode:
+                    self.assertEqual(report["target_seconds"], 600)
+                    self.assertEqual(report["elapsed_seconds"], 601)
+                    self.assertEqual(len(report["runs"]), 1)
+                    self.assertNotIn("recall_total", report)
+                else:
+                    self.assertEqual(report["recall_total"], 4)
+                    self.assertEqual(len(report["scenarios"]), 4)
+                    self.assertNotIn("runs", report)
+
+    def test_existing_benchmark_report_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "baseline.json"
+            output.write_text("existing report", encoding="utf-8")
+            with patch("sys.argv", ["benchmark.py", "--output", str(output)]), \
+                    patch("benchmark.ModelRuntime") as model, \
+                    self.assertRaises(SystemExit):
+                launch_benchmark()
+            model.assert_not_called()
+            self.assertEqual(output.read_text(encoding="utf-8"), "existing report")
 
 
 class LauncherTests(unittest.TestCase):

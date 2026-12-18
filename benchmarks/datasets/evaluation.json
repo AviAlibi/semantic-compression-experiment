@@ -1,0 +1,125 @@
+{
+  "version": "evaluation-4",
+  "cases": [
+    {
+      "id": "eval-code-palindrome", "category": "code_generation",
+      "description": "Check a string palindrome.", "difficulty": "simple",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function is_palindrome(text) that returns True when the string is exactly the same forwards and backwards, otherwise False. Return only Python code.",
+      "accepted_answers": [], "entry_point": "is_palindrome", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "palindrome", "args": ["level"], "expected": true},
+        {"id": "different", "args": ["abc"], "expected": false},
+        {"id": "empty", "args": [""], "expected": true}
+      ]
+    },
+    {
+      "id": "eval-code-clamp", "category": "code_generation",
+      "description": "Clamp an integer to inclusive bounds.", "difficulty": "intermediate",
+      "initial_context": [], "messages": [],
+      "question": "Write Python function clamp(value, lower, upper) that returns value limited to the inclusive interval from lower to upper. Raise ValueError if lower is greater than upper. Return only Python code.",
+      "accepted_answers": [], "entry_point": "clamp", "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "within", "args": [4, 1, 8], "expected": 4},
+        {"id": "below", "args": [-1, 0, 5], "expected": 0},
+        {"id": "above", "args": [8, 0, 5], "expected": 5},
+        {"id": "bounds", "args": [1, 5, 0], "expected_exception": "ValueError"}
+      ]
+    },
+    {
+      "id": "eval-context-open-tickets", "category": "contextual_coding",
+      "description": "Apply distributed requirements to return open ticket identifiers.", "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "Ticket records are dictionaries containing an integer id and a string status."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "Only tickets with status exactly equal to open are active. Preserve input order."},
+        {"role": "assistant", "content": "Understood."},
+        {"role": "user", "content": "Do not write import statements."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Implement Python function open_ticket_ids(tickets) returning the IDs of active tickets. Return only Python code.",
+      "accepted_answers": [], "entry_point": "open_ticket_ids", "disallow_import_statements": true,
+      "timeout_seconds": 180, "validation_timeout_seconds": 5,
+      "checks": [
+        {"id": "mixed", "args": [[{"id": 2, "status": "closed"}, {"id": 4, "status": "open"}, {"id": 1, "status": "open"}]], "expected": [4, 1]},
+        {"id": "empty", "args": [[]], "expected": []},
+        {"id": "case", "args": [[{"id": 3, "status": "Open"}]], "expected": []}
+      ]
+    },
+    {
+      "id": "eval-longitudinal-database",
+      "category": "longitudinal",
+      "description": "Track repeated database recall across a growing conversation.",
+      "difficulty": "intermediate",
+      "initial_context": [
+        {"role": "user", "content": "The project uses SQLite for its database."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "messages": [],
+      "question": "Which database does the project use? Answer with its name only.",
+      "accepted_answers": ["sqlite"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "eval-scaled-tool",
+      "category": "context_scaling",
+      "description": "Retrieve a chosen tool among unrelated conversation notes.",
+      "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "The project uses SQLite for its database."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Which database does the project use? Answer with the name only.",
+      "accepted_answers": ["sqlite"],
+      "timeout_seconds": 120
+    },
+    {
+      "id": "eval-database",
+      "category": "context_recall",
+      "description": "Recall a project dependency after unrelated details.",
+      "difficulty": "simple",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "My project uses SQLite for its database."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "The project is written in Python."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Which database does my project use? Answer with its name only.",
+      "accepted_answers": ["sqlite"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "eval-unknown-color",
+      "category": "context_recall",
+      "description": "Avoid inventing an unstated preference.",
+      "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "I use Python for my project."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "What is my favorite color? If I did not say, answer unknown.",
+      "accepted_answers": ["unknown"],
+      "timeout_seconds": 60
+    },
+    {
+      "id": "eval-database-update",
+      "category": "context_mutation",
+      "description": "Recall a replacement database rather than the old one.",
+      "difficulty": "intermediate",
+      "initial_context": [],
+      "messages": [
+        {"role": "user", "content": "The project uses MySQL."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "We replaced MySQL with SQLite as the project database."},
+        {"role": "assistant", "content": "Noted."}
+      ],
+      "question": "Which database does the project use now? Answer with its name only.",
+      "accepted_answers": ["sqlite"],
+      "timeout_seconds": 60
+    }
+  ]
+}
