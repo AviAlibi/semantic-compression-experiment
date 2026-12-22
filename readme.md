@@ -2,9 +2,23 @@
 This project was built to test the concepts of using semantic references of data points rather than summaries for context storage to severely reduce the amount of tokens burned in long conversations, with the hope that the loss in data accuracy will not effect the overall use of the models outputs.
 
 ## Setup
-1. py -m venv .VirtualEnvironment
-2. .\.VirtualEnvironment\Scripts\python.exe -m pip install -r requirements.txt
-3. .\.VirtualEnvironment\Scripts\python.exe main.py
+### Windows
+```powershell
+py -m venv .VirtualEnvironment
+.\.VirtualEnvironment\Scripts\python.exe -m pip install -r requirements.txt
+.\.VirtualEnvironment\Scripts\python.exe main.py
+```
+
+### macOS
+```bash
+python3 -m venv .VirtualEnvironment
+.VirtualEnvironment/bin/python -m pip install -r requirements.txt
+.VirtualEnvironment/bin/python main.py
+```
+
+Python must include Tkinter. If a compatible prebuilt wheel is unavailable,
+installing `llama-cpp-python` may require Xcode command-line tools
+(`xcode-select --install`). Select a GGUF model available on your Mac.
 
 The requirements use the official prebuilt CPU wheel for `llama-cpp-python`
 when available, so a C++ compiler is not needed for that installation.
