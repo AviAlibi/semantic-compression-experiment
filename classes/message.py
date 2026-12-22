@@ -2,9 +2,9 @@ from enum import Enum
 
 class Sender(Enum):
     SYSTEM = "system"
-    SUMMARY = "summary"
     USER = "user"
-    MODEL = "assistant"
+    MODEL = "model"
+    SUMMARY = "summary"
 
 class Message:
     def __init__(self, rawText, sender=Sender.USER):

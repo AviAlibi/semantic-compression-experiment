@@ -9,8 +9,8 @@ from typing import Callable
 
 from llama_cpp.llama_types import ChatCompletionRequestMessage, CompletionUsage
 
-from classes.chat import Chat, CompressionMethod
-from classes.message import Message, Sender
+from classes.chat import Chat, CompressionMethod, DEFAULT_CONTEXT_TOKENS
+from classes.message import Message
 from functions.helpers import getModels
 from functions.setParentFolder import load_folder, save_folder
 
@@ -57,6 +57,7 @@ class ChatWindow:
         self.folder = tk.StringVar()
         self.model = tk.StringVar()
         self.compression = tk.StringVar(value="none")
+        self.token_limit = tk.StringVar(value=str(DEFAULT_CONTEXT_TOKENS))
         self.status = tk.StringVar(value="Select a models folder and model.")
         self.progress = tk.StringVar()
         self.input_text = tk.StringVar()
@@ -173,6 +174,9 @@ class ChatWindow:
         self.load_button.grid(row=1, column=4, padx=5)
         self.unload_button = ttk.Button(settings, text="Unload model", command=self.unloadModel)
         self.unload_button.grid(row=1, column=5, padx=5)
+        ttk.Label(settings, text="Context tokens:").grid(row=2, column=0, padx=5, sticky="e")
+        self.token_limit_entry = ttk.Entry(settings, textvariable=self.token_limit, width=12)
+        self.token_limit_entry.grid(row=2, column=1, sticky="w", padx=5, pady=5)
 
         ttk.Label(self.root, textvariable=self.status).grid(
             row=1, column=0, sticky="w", padx=12, pady=5
@@ -235,6 +239,7 @@ class ChatWindow:
         self.folder_button.configure(state="normal" if selecting else "disabled")
         self.model_select.configure(state="readonly" if selecting else "disabled")
         self.compression_select.configure(state="readonly" if selecting else "disabled")
+        self.token_limit_entry.configure(state="normal" if selecting else "disabled")
         self.load_button.configure(state="normal" if selecting else "disabled")
         self.unload_button.configure(state="normal" if chatting else "disabled")
         self.entry.configure(state="normal" if chatting else "disabled")
@@ -268,10 +273,20 @@ class ChatWindow:
         if not folder or not name or not path.is_file():
             messagebox.showerror("Load model", "Select an existing model file.", parent=self.root)
             return
+        try:
+            token_limit = int(self.token_limit.get().strip())
+        except ValueError:
+            messagebox.showerror("Context tokens", "Enter a whole number of tokens.", parent=self.root)
+            return
+        if not 0 < token_limit <= 2**32 - 1:
+            messagebox.showerror(
+                "Context tokens", "Enter a token limit from 1 to 4294967295.", parent=self.root
+            )
+            return
         compression = CompressionMethod[self.compression.get().upper()]
         self.startWork(
             "Loading model",
-            lambda: Chat(model_path=str(path), compression_method=compression),
+            lambda: Chat(model_path=str(path), compression_method=compression, tokenLimit=token_limit),
             "loaded",
         )
 
@@ -402,13 +417,17 @@ class ChatWindow:
         widget.configure(state="disabled")
 
     def renderContext(self):
-        if self.chat is None:
-            self.replaceText(self.context_view, "Load a model to view its context.")
-            return
+        chat = self.chat
+        context_limit = "(not loaded)"
+        if chat:
+            actual_limit = chat.model.n_ctx()
+            context_limit = f"{actual_limit} tokens"
+            if actual_limit != chat.tokenLimit:
+                context_limit += f" (requested {chat.tokenLimit})"
         lines = [
-            f"Model: {self.chat.model_path}",
-            f"Compression: {self.chat.compression_method.name.lower()}",
-            f"Context limit: {self.chat.tokenLimit} tokens",
+            f"Model: {chat.model_path if chat else '(not loaded)'}",
+            f"Compression: {chat.compression_method.name.lower() if chat else '(not loaded)'}",
+            f"Context limit: {context_limit}",
         ]
         if self.last_usage is not None:
             lines.extend([
@@ -417,27 +436,34 @@ class ChatWindow:
                 f"Last request total: {self.last_usage['total_tokens']} tokens",
             ])
         else:
-            lines.append(
-                "Token usage: unavailable from model"
+            unavailable = (
+                "(unavailable from model)"
                 if self.request_label == "Last completed request"
-                else "Token usage: available after a response"
+                else "(not available yet)"
             )
+            lines.extend([
+                f"Last request prompt: {unavailable}",
+                f"Last response: {unavailable}",
+                f"Last request total: {unavailable}",
+            ])
+        compression = "(not available yet)"
         if self.compressed is not None:
-            lines.append(f"Compression applied to request: {'yes' if self.compressed else 'no'}")
+            compression = "yes" if self.compressed else "no"
+        lines.append(f"Compression applied to request: {compression}")
 
-        summaries = [m.rawText for m in self.display_messages if m.sender == Sender.SUMMARY]
-        lines.extend(["", "ROLLING SUMMARY", summaries[0] if summaries else "(none)"])
+        lines.extend(["", "ROLLING SUMMARY", "(not implemented)"])
         lines.extend(["", self.context_label.upper()])
-        conversation = [m for m in self.display_messages if m.sender != Sender.SUMMARY]
-        if conversation:
-            for message in conversation:
+        if self.display_messages:
+            for message in self.display_messages:
                 lines.extend([f"{message.sender.value}:", message.rawText, ""])
         else:
             lines.append("(empty)")
-        lines.extend(["", self.request_label.upper()])
-        if self.last_request is not None:
+        lines.extend(["", "LATEST REQUEST", self.request_label])
+        if self.last_request:
             for message in self.last_request:
                 lines.extend([f"{message['role']}:", str(message.get("content", "")), ""])
+        else:
+            lines.append("(empty)")
         self.replaceText(self.context_view, "\n".join(lines))
 
     def close(self):

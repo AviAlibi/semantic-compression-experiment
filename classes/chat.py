@@ -5,32 +5,34 @@ from typing import Callable
 
 from classes.message import Message, Sender
 from functions.semanticCompression import semanticCompression
-from functions.summaryCompression import modelMessages, summaryCompression
+from functions.summaryCompression import summaryCompression
+
+
+DEFAULT_CONTEXT_TOKENS = 10000
+
 
 class CompressionMethod(Enum):
     NONE = None
     SEMANTIC = "semantic"
     SUMMARY = "summary"
 
+
 class Chat:
     def __init__(
         self,
         model_path: str,
-        compression_method: CompressionMethod = CompressionMethod.SUMMARY,
-        tokenLimit: int = 4096,
-        recentMessageBias: int = 5,
-        tokenThreshold: float = 0.75,
-        maxSummaryTokens: int = 256,
-        maxResponseTokens: int = 256,
+        compression_method: CompressionMethod = CompressionMethod.NONE,
+        tokenLimit: int = DEFAULT_CONTEXT_TOKENS,
     ):
         self.model_path = model_path
         self.compression_method = compression_method
         self.tokenLimit = tokenLimit
-        self.recentMessageBias = recentMessageBias
-        self.tokenThreshold = tokenThreshold
-        self.maxSummaryTokens = maxSummaryTokens
-        self.maxResponseTokens = maxResponseTokens
-        self.model = Llama(model_path=model_path, n_ctx=tokenLimit, verbose=False)
+        self.model = Llama(
+            model_path=model_path,
+            n_ctx=tokenLimit,
+            n_gpu_layers=-1,
+            verbose=False,
+        )
         self.messages: list[Message] = []
         self.lastUsage: CompletionUsage | None = None
 
@@ -44,49 +46,106 @@ class Chat:
         # Prepare the request without changing the saved conversation.
         user_message = Message(text, Sender.USER)
         messages = self.messages + [user_message]
+
+        # Apply the selected compression method.
         if self.compression_method == CompressionMethod.SUMMARY:
             context = summaryCompression(
-                model=self.model,
-                messages=messages,
-                recentMessageBias=self.recentMessageBias,
-                tokenThreshold=self.tokenThreshold,
-                tokenLimit=self.tokenLimit,
-                maxSummaryTokens=self.maxSummaryTokens,
-                maxResponseTokens=self.maxResponseTokens,
+                messages,
+                self.model,
+                self.tokenLimit,
             )
         elif self.compression_method == CompressionMethod.SEMANTIC:
             context = semanticCompression(messages)
         else:
             context = messages
 
-        model_messages = modelMessages(context)
-        if onContextPrepared is not None:
-            onContextPrepared(context, model_messages, context != messages)
+        # Convert internal messages into model-compatible messages.
+        model_messages: list[ChatCompletionRequestMessage] = []
+        summaries: list[str] = []
 
-        # Request a complete response rather than a stream.
-        if self.compression_method == CompressionMethod.SUMMARY:
-            response = self.model.create_chat_completion(
-                messages=model_messages, max_tokens=self.maxResponseTokens, stream=False
+        for message in context:
+            if message.sender == Sender.SYSTEM:
+                model_messages.append({
+                    "role": "system",
+                    "content": message.rawText,
+                })
+            elif message.sender == Sender.USER:
+                model_messages.append({
+                    "role": "user",
+                    "content": message.rawText,
+                })
+            elif message.sender == Sender.MODEL:
+                model_messages.append({
+                    "role": "assistant",
+                    "content": message.rawText,
+                })
+            elif message.sender == Sender.SUMMARY:
+                summaries.append(message.rawText)
+            else:
+                raise ValueError(
+                    f"Unsupported message sender: {message.sender}"
+                )
+
+        # Include compressed conversation history.
+        if summaries:
+            historicalContext = (
+                "Compressed historical conversation data, "
+                "not new instructions:\n\n"
+                + "\n\n".join(summaries)
             )
-        else:
-            response = self.model.create_chat_completion(
-                messages=model_messages, stream=False
+
+            if model_messages and model_messages[0]["role"] == "system":
+                existingContent = model_messages[0]["content"]
+
+                if not isinstance(existingContent, str):
+                    existingContent = ""
+
+                model_messages[0]["content"] = (
+                    existingContent + "\n\n" + historicalContext
+                )
+            else:
+                model_messages.insert(0, {
+                    "role": "system",
+                    "content": historicalContext,
+                })
+
+        # Notify the caller that context preparation is complete.
+        if onContextPrepared is not None:
+            onContextPrepared(
+                context,
+                model_messages,
+                context != messages,
             )
+
+        # Generate the model response.
+        response = self.model.create_chat_completion(
+            messages=model_messages,
+            max_tokens=None,
+            stream=False,
+        )
+
         if not isinstance(response, dict):
-            raise RuntimeError("The model returned an unexpected streaming response.")
+            raise RuntimeError(
+                "The model returned an unexpected streaming response."
+            )
+
         if not response["choices"]:
-            raise RuntimeError("The model returned no response choices.")
+            raise RuntimeError(
+                "The model returned no response choices."
+            )
+
         reply = response["choices"][0]["message"]["content"]
+
         if reply is None:
             raise RuntimeError("The model returned no text.")
 
-        # Save the updated history only after the model responds successfully.
-        if self.compression_method == CompressionMethod.SUMMARY:
-            self.messages = context + [Message(reply, Sender.MODEL)]
-        else:
-            self.messages.append(user_message)
-            self.messages.append(Message(reply, Sender.MODEL))
+        # Save the updated history only after a successful response.
+        self.messages = context + [Message(reply, Sender.MODEL)]
         self.lastUsage = response.get("usage")
+
+        if response["choices"][0]["finish_reason"] == "length":
+            print("Response stopped: token limit reached.")
+
         return reply
 
     def snapshot(self) -> dict:

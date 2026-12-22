@@ -11,8 +11,11 @@ when available, so a C++ compiler is not needed for that installation.
 Version 0.3.36 is pinned because the 0.3.38 CPU wheel failed to initialize
 on the Ryzen 7 5800X used for development.
 
-The Tkinter window lets you select a models folder, choose a file and compression
-method, and load the model. The folder is remembered between runs. Files are
+The Tkinter window lets you select a models folder, choose a file, compression
+method, and context token limit, and load the model. The limit defaults to
+10,000 tokens and can be changed before loading; unload the model to change it.
+The backend panel shows the actual context size and the requested size if the
+runtime adjusts it. The folder is remembered between runs. Files are
 listed without filtering; choose a compatible model file. Unload the model to
 choose another model or compression method. The interface uses a dark theme;
 the title bar and native dialogs follow the operating system's appearance.
@@ -30,23 +33,10 @@ the exact messages sent for the latest request, whether compression was applied,
 and token usage after a response. Prepared context is not saved until the
 response succeeds. Token usage describes the last request, not the saved context
 after its response was added.
+The panel displays its fields before a model is loaded, with placeholders until
+the corresponding information is available.
 
-Summary compression keeps a rolling summary and protects the five latest
-conversation messages when preparing a request. Older messages are summarized
-with the selected model, incorporating the previous summary. A newly generated
-reply remains in history until the next request, so history may temporarily
-contain one more message than the protected count.
-
-The `Chat` constructor configures the context limit, protected message count,
-token threshold, and token budgets for the summary and response. With a strict
-five-message cap, the count trigger already selects all compressible messages;
-crossing the threshold cannot compress the protected messages. Response output
-is capped by the configured response budget. If the protected context or the summary
-request cannot fit within its token budget, the app reports an error without
-replacing the saved history. Summary compression uses the selected model's chat
-format and tokenizer; unsupported formats or formats that omit the summary
-are reported explicitly.
-
-Semantic compression remains a placeholder and raises `NotImplementedError`.
+Summary and semantic compression are placeholders and raise
+`NotImplementedError`. Choose `none` for working, uncompressed chat.
 The chat's `snapshot()` returns its data as a dictionary; saving or restoring
 that data is not implemented.

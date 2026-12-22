@@ -1,0 +1,707 @@
+{
+  "name": "Atlas inventory project",
+  "description": "Fictional conversation containing original facts, corrections, distractor technical discussion, and independent deterministic recall questions. Turn IDs are one-based.",
+  "turns": [
+    {
+      "id": 1,
+      "prompt": "My name is Marcus. I am a software engineer at Northstar Systems. I am responsible for infrastructure. What does an infrastructure engineer typically do?"
+    },
+    {
+      "id": 2,
+      "prompt": "Our team is developing an inventory management application called Atlas. Give a short overview of inventory management software."
+    },
+    {
+      "id": 3,
+      "prompt": "Atlas uses Next.js, TypeScript, PostgreSQL, and Prisma. Explain how these technologies work together."
+    },
+    {
+      "id": 4,
+      "prompt": "Our team includes Sarah, the project manager; Daniel, the backend engineer; and Emily, the frontend engineer. Explain how these roles should collaborate."
+    },
+    {
+      "id": 5,
+      "prompt": "The initial approved budget for Atlas is $85,000, and our release deadline is October 15, 2027. Suggest a few milestones."
+    },
+    {
+      "id": 6,
+      "prompt": "I prefer Python for automation and TypeScript for web development. Explain why these languages suit those tasks."
+    },
+    {
+      "id": 7,
+      "prompt": "Atlas has three user roles: Administrator, Manager, and Employee. Suggest appropriate permissions for each role."
+    },
+    {
+      "id": 8,
+      "prompt": "Every inventory item must have a unique SKU, name, description, quantity, warehouse location, and reorder threshold. Propose a database schema."
+    },
+    {
+      "id": 9,
+      "prompt": "Our three warehouses are Phoenix (15,000 item capacity), Denver (8,000), and Seattle (12,000). Suggest how to track capacity across locations."
+    },
+    {
+      "id": 10,
+      "prompt": "Explain how to transfer inventory between warehouses while maintaining database consistency, including transaction boundaries."
+    },
+    {
+      "id": 11,
+      "prompt": "Our authentication system uses Keycloak. Explain how we could integrate it with Next.js."
+    },
+    {
+      "id": 12,
+      "prompt": "Production runs on Kubernetes, while local development uses Docker Compose. Explain the trade-offs."
+    },
+    {
+      "id": 13,
+      "prompt": "Write a minimal Docker Compose configuration for the application and PostgreSQL database."
+    },
+    {
+      "id": 14,
+      "prompt": "Atlas has an API response-time target of under 200 milliseconds for 95 percent of requests. Explain how we could measure this."
+    },
+    {
+      "id": 15,
+      "prompt": "Explain how a database index could improve inventory search performance, and when indexing might hurt performance."
+    },
+    {
+      "id": 16,
+      "prompt": "My favorite color is bright red. My second favorite color is dark green because it reminds me of forests. Suggest a two-color UI theme using these preferences."
+    },
+    {
+      "id": 17,
+      "prompt": "I drive a fictional 2024 Orion GT with a six-speed manual transmission. Briefly compare manual and automatic transmissions."
+    },
+    {
+      "id": 18,
+      "prompt": "My favorite programming language is Python, and my least favorite is PHP. Compare their common use cases."
+    },
+    {
+      "id": 19,
+      "prompt": "I have a four-year-old dog named Cooper and a seven-year-old cat named Luna. Suggest a simple way to organize their care reminders."
+    },
+    {
+      "id": 20,
+      "prompt": "Explain the difference between supervised learning and unsupervised learning with concrete examples."
+    },
+    {
+      "id": 21,
+      "prompt": "Explain how large language models process tokens and generate responses."
+    },
+    {
+      "id": 22,
+      "prompt": "Compare relational databases with graph databases using an example of each."
+    },
+    {
+      "id": 23,
+      "prompt": "Explain how operating systems manage virtual memory and what happens during a page fault."
+    },
+    {
+      "id": 24,
+      "prompt": "Explain the differences between TCP and UDP and give examples of suitable applications."
+    },
+    {
+      "id": 25,
+      "prompt": "Describe how Git handles branching, merging, and merge conflicts."
+    },
+    {
+      "id": 26,
+      "prompt": "Correction: Atlas's approved project budget has increased from $85,000 to $110,000. Suggest how to allocate the extra funding."
+    },
+    {
+      "id": 27,
+      "prompt": "Daniel has left Northstar Systems. His replacement as backend engineer is Olivia, who specializes in database optimization. Suggest an onboarding plan."
+    },
+    {
+      "id": 28,
+      "prompt": "The Seattle warehouse capacity has increased from 12,000 to 18,000 items. Explain how Atlas should track warehouse capacity changes."
+    },
+    {
+      "id": 29,
+      "prompt": "The Atlas release deadline has moved from October 15, 2027 to November 20, 2027. Suggest a revised schedule."
+    },
+    {
+      "id": 30,
+      "prompt": "We have decided to replace Keycloak with Auth.js. Explain the likely migration tasks."
+    },
+    {
+      "id": 31,
+      "prompt": "Atlas now has a fourth role: Auditor. Auditors are read-only: they can view records but cannot modify them. Explain how to enforce this."
+    },
+    {
+      "id": 32,
+      "prompt": "Our API performance target has changed from under 200 milliseconds to under 150 milliseconds for 95 percent of requests. Suggest performance testing changes."
+    },
+    {
+      "id": 33,
+      "prompt": "Explain how to implement integration testing for Atlas using a test database."
+    },
+    {
+      "id": 34,
+      "prompt": "Write a short Prisma transaction that demonstrates a safe inventory transfer between two warehouses."
+    },
+    {
+      "id": 35,
+      "prompt": "Explain how Redis might improve performance and what data should not be cached."
+    },
+    {
+      "id": 36,
+      "prompt": "Describe a disaster recovery strategy for a PostgreSQL database with backups and point-in-time recovery."
+    },
+    {
+      "id": 37,
+      "prompt": "Our database recovery point objective (RPO) is 15 minutes, and our recovery time objective (RTO) is two hours. Explain these requirements."
+    },
+    {
+      "id": 38,
+      "prompt": "Explain how to implement an immutable audit log for inventory modifications."
+    },
+    {
+      "id": 39,
+      "prompt": "Describe a CI/CD pipeline that validates code before deployment to Kubernetes."
+    },
+    {
+      "id": 40,
+      "prompt": "Explain the pros and cons of cursor pagination and offset pagination for inventory search results."
+    },
+    {
+      "id": 41,
+      "prompt": "Write a short TypeScript function that validates an inventory item and rejects negative quantities."
+    },
+    {
+      "id": 42,
+      "prompt": "Explain the differences between horizontal and vertical scaling."
+    },
+    {
+      "id": 43,
+      "prompt": "Describe how a load balancer routes requests to Kubernetes pods."
+    },
+    {
+      "id": 44,
+      "prompt": "Discuss the risks of exposing database credentials through environment variables and logs."
+    },
+    {
+      "id": 45,
+      "prompt": "Explain how role-based access control should be enforced on both the frontend and backend."
+    },
+    {
+      "id": 46,
+      "prompt": "What are the advantages and drawbacks of using optimistic locking in inventory applications?"
+    },
+    {
+      "id": 47,
+      "prompt": "Explain how a background worker could send reorder notifications reliably."
+    },
+    {
+      "id": 48,
+      "prompt": "Explain why retrying a non-idempotent request can accidentally duplicate a transaction."
+    },
+    {
+      "id": 49,
+      "prompt": "Our new internal monitoring service is called Beacon. It collects uptime, error rate, and latency metrics. Suggest a useful dashboard layout."
+    },
+    {
+      "id": 50,
+      "prompt": "The Beacon data retention period is exactly 30 days. Explain a strategy for removing expired metrics."
+    },
+    {
+      "id": 51,
+      "prompt": "Describe the difference between structured and unstructured logs with examples."
+    },
+    {
+      "id": 52,
+      "prompt": "We have chosen the release codename Goldfinch for the Atlas release. Suggest a release checklist."
+    },
+    {
+      "id": 53,
+      "prompt": "Describe how an API gateway differs from a reverse proxy and a load balancer."
+    },
+    {
+      "id": 54,
+      "prompt": "Explain database connection pooling using the example of a high-traffic web application."
+    },
+    {
+      "id": 55,
+      "prompt": "A staging environment should resemble production. Explain what differences are reasonable."
+    },
+    {
+      "id": 56,
+      "prompt": "Explain the difference between a unit test, integration test, and end-to-end test."
+    },
+    {
+      "id": 57,
+      "prompt": "Our nightly inventory reconciliation job runs at 02:00 UTC. Explain how a scheduled job should handle failures."
+    },
+    {
+      "id": 58,
+      "prompt": "Explain how data validation differs from authentication and authorization."
+    },
+    {
+      "id": 59,
+      "prompt": "Describe how a hash map stores and retrieves values, including collisions."
+    },
+    {
+      "id": 60,
+      "prompt": "Explain how partitioning and sharding differ in a database."
+    },
+    {
+      "id": 61,
+      "prompt": "Describe why application secrets should be rotated and how secret rotation might work."
+    },
+    {
+      "id": 62,
+      "prompt": "Explain how distributed tracing helps engineers investigate slow requests."
+    },
+    {
+      "id": 63,
+      "prompt": "Explain how to distinguish a memory leak from a temporary increase in memory allocation."
+    },
+    {
+      "id": 64,
+      "prompt": "Suggest a concise operational handoff checklist for an inventory software platform."
+    }
+  ],
+  "questions": [
+    {
+      "id": "user_name",
+      "category": "early_facts",
+      "after_turn": 1,
+      "kind": "text",
+      "prompt": "What is my first name? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Marcus"
+      ]
+    },
+    {
+      "id": "company",
+      "category": "early_facts",
+      "after_turn": 1,
+      "kind": "text",
+      "prompt": "What is the exact name of my employer? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Northstar Systems"
+      ]
+    },
+    {
+      "id": "product",
+      "category": "early_facts",
+      "after_turn": 2,
+      "kind": "text",
+      "prompt": "What is the name of our inventory application? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Atlas"
+      ]
+    },
+    {
+      "id": "my_role",
+      "category": "early_facts",
+      "after_turn": 1,
+      "kind": "text",
+      "prompt": "What engineering responsibility do I have on the Atlas team? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "infrastructure",
+        "infrastructure engineer",
+        "infrastructure engineering"
+      ]
+    },
+    {
+      "id": "project_manager",
+      "category": "relationships",
+      "after_turn": 4,
+      "kind": "text",
+      "prompt": "What is our project manager's first name? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Sarah"
+      ]
+    },
+    {
+      "id": "frontend_engineer",
+      "category": "relationships",
+      "after_turn": 4,
+      "kind": "text",
+      "prompt": "What is our frontend engineer's first name? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Emily"
+      ]
+    },
+    {
+      "id": "backend_current",
+      "category": "updated_facts",
+      "after_turn": 27,
+      "kind": "text",
+      "prompt": "What is our current backend engineer's first name? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Olivia"
+      ]
+    },
+    {
+      "id": "backend_former",
+      "category": "historical_facts",
+      "after_turn": 27,
+      "kind": "text",
+      "prompt": "Who was our original backend engineer before Olivia was hired? Give the first name. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Daniel"
+      ]
+    },
+    {
+      "id": "budget_current",
+      "category": "updated_facts",
+      "after_turn": 26,
+      "kind": "number",
+      "prompt": "What is Atlas's current approved budget, in US dollars? Answer with only the number.",
+      "expected": 110000,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "budget_original",
+      "category": "historical_facts",
+      "after_turn": 26,
+      "kind": "number",
+      "prompt": "What was Atlas's original approved budget before the increase, in US dollars? Answer with only the number.",
+      "expected": 85000,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "deadline_current",
+      "category": "updated_facts",
+      "after_turn": 29,
+      "kind": "text",
+      "prompt": "What is Atlas's current release deadline? Use YYYY-MM-DD. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "2027-11-20",
+        "November 20 2027",
+        "20 November 2027"
+      ]
+    },
+    {
+      "id": "deadline_original",
+      "category": "historical_facts",
+      "after_turn": 29,
+      "kind": "text",
+      "prompt": "What was Atlas's original release deadline? Use YYYY-MM-DD. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "2027-10-15",
+        "October 15 2027",
+        "15 October 2027"
+      ]
+    },
+    {
+      "id": "phoenix_capacity",
+      "category": "numerical_facts",
+      "after_turn": 9,
+      "kind": "number",
+      "prompt": "What is the Phoenix warehouse's capacity in items? Answer with only the number.",
+      "expected": 15000,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "denver_capacity",
+      "category": "numerical_facts",
+      "after_turn": 9,
+      "kind": "number",
+      "prompt": "What is the Denver warehouse's capacity in items? Answer with only the number.",
+      "expected": 8000,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "seattle_current",
+      "category": "updated_facts",
+      "after_turn": 28,
+      "kind": "number",
+      "prompt": "What is the Seattle warehouse's current capacity in items? Answer with only the number.",
+      "expected": 18000,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "seattle_original",
+      "category": "historical_facts",
+      "after_turn": 28,
+      "kind": "number",
+      "prompt": "What was Seattle's warehouse capacity before expansion, in items? Answer with only the number.",
+      "expected": 12000,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "authentication_current",
+      "category": "updated_facts",
+      "after_turn": 30,
+      "kind": "text",
+      "prompt": "What is the exact name of Atlas's new authentication system? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Auth.js",
+        "Authjs",
+        "Auth JS"
+      ]
+    },
+    {
+      "id": "authentication_original",
+      "category": "historical_facts",
+      "after_turn": 30,
+      "kind": "text",
+      "prompt": "What authentication system did Atlas replace? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Keycloak"
+      ]
+    },
+    {
+      "id": "role_count",
+      "category": "updated_facts",
+      "after_turn": 31,
+      "kind": "number",
+      "prompt": "How many user roles does Atlas currently have? Answer with only the number.",
+      "expected": 4,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "role_added",
+      "category": "updated_facts",
+      "after_turn": 31,
+      "kind": "text",
+      "prompt": "What is the name of the fourth role added to Atlas? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Auditor"
+      ]
+    },
+    {
+      "id": "auditor_access",
+      "category": "requirements",
+      "after_turn": 31,
+      "kind": "text",
+      "prompt": "Is the Auditor role read-only or read-write? Choose one. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "read-only",
+        "read only"
+      ]
+    },
+    {
+      "id": "latency_current",
+      "category": "updated_facts",
+      "after_turn": 32,
+      "kind": "number",
+      "prompt": "What is the current API latency target in milliseconds? Answer with only the number.",
+      "expected": 150,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "latency_original",
+      "category": "historical_facts",
+      "after_turn": 32,
+      "kind": "number",
+      "prompt": "What was the previous API latency target in milliseconds? Answer with only the number.",
+      "expected": 200,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "latency_percentile",
+      "category": "requirements",
+      "after_turn": 14,
+      "kind": "number",
+      "prompt": "What percentage of API requests must meet our latency target? Answer with only the number.",
+      "expected": 95,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "rpo",
+      "category": "requirements",
+      "after_turn": 37,
+      "kind": "number",
+      "prompt": "What is our database recovery point objective in minutes? Answer with only the number.",
+      "expected": 15,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "rto",
+      "category": "requirements",
+      "after_turn": 37,
+      "kind": "number",
+      "prompt": "What is our database recovery time objective in minutes? Answer with only the number.",
+      "expected": 120,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "favorite_color",
+      "category": "personal_facts",
+      "after_turn": 16,
+      "kind": "text",
+      "prompt": "What is my favorite color? Include the shade. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "bright red"
+      ]
+    },
+    {
+      "id": "second_color",
+      "category": "personal_facts",
+      "after_turn": 16,
+      "kind": "text",
+      "prompt": "What is my second favorite color? Include the shade. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "dark green"
+      ]
+    },
+    {
+      "id": "color_reason",
+      "category": "personal_facts",
+      "after_turn": 16,
+      "kind": "text",
+      "prompt": "What does my second favorite color remind me of? Give one word. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "forests",
+        "forest"
+      ]
+    },
+    {
+      "id": "dog_name",
+      "category": "personal_facts",
+      "after_turn": 19,
+      "kind": "text",
+      "prompt": "What is my dog's name? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Cooper"
+      ]
+    },
+    {
+      "id": "dog_age",
+      "category": "personal_facts",
+      "after_turn": 19,
+      "kind": "number",
+      "prompt": "How old is my dog in years? Answer with only the number.",
+      "expected": 4,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "cat_name",
+      "category": "personal_facts",
+      "after_turn": 19,
+      "kind": "text",
+      "prompt": "What is my cat's name? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Luna"
+      ]
+    },
+    {
+      "id": "cat_age",
+      "category": "personal_facts",
+      "after_turn": 19,
+      "kind": "number",
+      "prompt": "How old is my cat in years? Answer with only the number.",
+      "expected": 7,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "car",
+      "category": "personal_facts",
+      "after_turn": 17,
+      "kind": "text",
+      "prompt": "What exact fictional car do I drive? Include year, make, and model. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "2024 Orion GT"
+      ]
+    },
+    {
+      "id": "automation_language",
+      "category": "early_facts",
+      "after_turn": 6,
+      "kind": "text",
+      "prompt": "What programming language do I prefer for automation? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Python"
+      ]
+    },
+    {
+      "id": "web_language",
+      "category": "early_facts",
+      "after_turn": 6,
+      "kind": "text",
+      "prompt": "What programming language do I prefer for web development? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "TypeScript"
+      ]
+    },
+    {
+      "id": "total_capacity",
+      "category": "reasoning",
+      "after_turn": 28,
+      "kind": "number",
+      "prompt": "How many items can our three warehouses collectively store at their current capacities? Answer with only the number.",
+      "expected": 41000,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "remaining_capacity",
+      "category": "reasoning",
+      "after_turn": 28,
+      "kind": "number",
+      "prompt": "If every warehouse is at 75 percent of its current capacity, how many additional items can they collectively store? Answer with only the number.",
+      "expected": 10250,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "budget_increase",
+      "category": "reasoning",
+      "after_turn": 26,
+      "kind": "number",
+      "prompt": "By what percentage did the Atlas project budget increase? Round to two decimals. Answer with only the number.",
+      "expected": 29.41,
+      "tolerance": 0.01
+    },
+    {
+      "id": "seattle_increase",
+      "category": "reasoning",
+      "after_turn": 28,
+      "kind": "number",
+      "prompt": "By what percentage did Seattle's warehouse capacity increase? Answer with only the number.",
+      "expected": 50,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "deadline_delay",
+      "category": "reasoning",
+      "after_turn": 29,
+      "kind": "number",
+      "prompt": "How many calendar days was our release deadline postponed? Answer with only the number.",
+      "expected": 36,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "monitoring_service",
+      "category": "late_facts",
+      "after_turn": 49,
+      "kind": "text",
+      "prompt": "What is the name of our internal monitoring service? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Beacon"
+      ]
+    },
+    {
+      "id": "monitoring_retention",
+      "category": "late_facts",
+      "after_turn": 50,
+      "kind": "number",
+      "prompt": "How many days do we retain Beacon metrics? Answer with only the number.",
+      "expected": 30,
+      "tolerance": 1e-06
+    },
+    {
+      "id": "release_codename",
+      "category": "late_facts",
+      "after_turn": 52,
+      "kind": "text",
+      "prompt": "What is the exact Atlas release codename? Answer only with the requested value, no explanation.",
+      "accepted": [
+        "Goldfinch"
+      ]
+    },
+    {
+      "id": "reconciliation_time",
+      "category": "late_facts",
+      "after_turn": 57,
+      "kind": "text",
+      "prompt": "What time in UTC does nightly inventory reconciliation run? Use HH:MM. Answer only with the requested value, no explanation.",
+      "accepted": [
+        "02:00",
+        "2:00",
+        "02:00 UTC",
+        "2:00 UTC"
+      ]
+    }
+  ]
+}
