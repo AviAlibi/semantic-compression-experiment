@@ -1,9 +1,2 @@
-huggingface_hub
-transformers
-accelerate
-peft
-datasets
-torch
-rich
-markdown-it-py
-psutil
+--find-links https://abetlen.github.io/llama-cpp-python/whl/cpu/llama-cpp-python/
+llama-cpp-python==0.3.36
