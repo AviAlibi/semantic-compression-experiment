@@ -2,6 +2,7 @@ from enum import Enum
 
 class Sender(Enum):
     SYSTEM = "system"
+    SUMMARY = "summary"
     USER = "user"
     MODEL = "assistant"
 

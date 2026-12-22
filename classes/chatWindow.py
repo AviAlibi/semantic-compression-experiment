@@ -1,0 +1,452 @@
+from dataclasses import dataclass
+from pathlib import Path
+from queue import Empty, Queue
+from threading import Thread
+from time import monotonic
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+from typing import Callable
+
+from llama_cpp.llama_types import ChatCompletionRequestMessage, CompletionUsage
+
+from classes.chat import Chat, CompressionMethod
+from classes.message import Message, Sender
+from functions.helpers import getModels
+from functions.setParentFolder import load_folder, save_folder
+
+
+BACKGROUND = "#1e1e1e"
+SURFACE = "#252526"
+CONTROL = "#383838"
+HOVER = "#4a4a4a"
+BORDER = "#555555"
+FOREGROUND = "#eeeeee"
+DISABLED = "#999999"
+ACCENT = "#4d9ee8"
+
+
+@dataclass
+class PreparedContext:
+    messages: list[Message]
+    request: list[ChatCompletionRequestMessage]
+    compressed: bool
+
+
+class ChatWindow:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.root.title("Semantic Compression Experiment")
+        self.root.geometry("1200x750")
+        self.root.minsize(800, 500)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+
+        self.chat: Chat | None = None
+        self.events: Queue[tuple[str, object]] = Queue()
+        self.busy = False
+        self.close_when_idle = False
+        self.started = 0.0
+        self.stage = ""
+        self.pending_text = ""
+        self.display_messages: list[Message] = []
+        self.context_label = "Saved context"
+        self.last_request: list[ChatCompletionRequestMessage] | None = None
+        self.request_label = "No request sent yet"
+        self.compressed: bool | None = None
+        self.last_usage: CompletionUsage | None = None
+
+        self.folder = tk.StringVar()
+        self.model = tk.StringVar()
+        self.compression = tk.StringVar(value="none")
+        self.status = tk.StringVar(value="Select a models folder and model.")
+        self.progress = tk.StringVar()
+        self.input_text = tk.StringVar()
+        self.configureTheme()
+        self.build()
+
+        folder = load_folder()
+        if folder and Path(folder).is_dir():
+            self.setFolder(Path(folder), save=False)
+        self.updateControls()
+        self.renderContext()
+        self.root.after(100, self.pollEvents)
+
+    def configureTheme(self):
+        self.root.configure(background=BACKGROUND)
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure(
+            ".", background=BACKGROUND, foreground=FOREGROUND,
+            fieldbackground=SURFACE, bordercolor=BORDER, troughcolor=SURFACE,
+            lightcolor=CONTROL, darkcolor=BACKGROUND,
+            selectbackground=CONTROL, selectforeground=FOREGROUND,
+        )
+        style.map(
+            ".", background=[("disabled", BACKGROUND), ("active", BACKGROUND)],
+            foreground=[("disabled", DISABLED)],
+            selectbackground=[("!focus", CONTROL)],
+            selectforeground=[("!focus", FOREGROUND)],
+        )
+        style.configure("TLabelframe", background=BACKGROUND, bordercolor=BORDER)
+        style.configure("TLabelframe.Label", background=BACKGROUND, foreground=FOREGROUND)
+        style.configure("TButton", background=CONTROL, foreground=FOREGROUND)
+        style.map(
+            "TButton",
+            background=[("disabled", BACKGROUND), ("pressed", CONTROL), ("active", HOVER)],
+            foreground=[("disabled", DISABLED)],
+            lightcolor=[("pressed", CONTROL)],
+            darkcolor=[("pressed", BACKGROUND)],
+        )
+        style.configure(
+            "TEntry", fieldbackground=SURFACE, foreground=FOREGROUND,
+            insertcolor=FOREGROUND, bordercolor=BORDER,
+        )
+        style.map(
+            "TEntry",
+            fieldbackground=[("disabled", BACKGROUND)],
+            foreground=[("disabled", DISABLED)],
+        )
+        style.configure(
+            "TCombobox", background=CONTROL, fieldbackground=SURFACE,
+            foreground=FOREGROUND, arrowcolor=FOREGROUND, bordercolor=BORDER,
+        )
+        style.map(
+            "TCombobox",
+            background=[("disabled", BACKGROUND), ("pressed", CONTROL), ("active", HOVER)],
+            fieldbackground=[("disabled", BACKGROUND), ("readonly", SURFACE)],
+            foreground=[("disabled", DISABLED), ("readonly", FOREGROUND)],
+            arrowcolor=[("disabled", DISABLED)],
+            selectbackground=[("readonly", SURFACE)],
+            selectforeground=[("readonly", FOREGROUND)],
+        )
+        style.configure("TPanedwindow", background=BACKGROUND)
+        style.configure(
+            "Vertical.TScrollbar", background=CONTROL, troughcolor=SURFACE,
+            arrowcolor=FOREGROUND, bordercolor=BACKGROUND,
+        )
+        style.map("Vertical.TScrollbar", background=[("active", HOVER)])
+        style.configure(
+            "Horizontal.TProgressbar", background=ACCENT, troughcolor=SURFACE,
+            bordercolor=BORDER, lightcolor=ACCENT, darkcolor=ACCENT,
+        )
+        self.root.option_add("*TCombobox*Listbox.background", SURFACE)
+        self.root.option_add("*TCombobox*Listbox.foreground", FOREGROUND)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", CONTROL)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", FOREGROUND)
+
+    @staticmethod
+    def createTextArea(parent: ttk.LabelFrame) -> tuple[ttk.Frame, tk.Text]:
+        frame = ttk.Frame(parent)
+        text = tk.Text(
+            frame, wrap=tk.WORD, state="disabled", background=SURFACE,
+            foreground=FOREGROUND, insertbackground=FOREGROUND,
+            selectbackground=CONTROL, selectforeground=FOREGROUND,
+            relief=tk.FLAT, borderwidth=0, highlightthickness=1,
+            highlightbackground=BORDER, highlightcolor=ACCENT,
+        )
+        scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=text.yview)
+        text.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        return frame, text
+
+    def build(self):
+        self.root.columnconfigure(0, weight=1)
+        self.root.rowconfigure(2, weight=1)
+
+        settings = ttk.LabelFrame(self.root, text="Model")
+        settings.grid(row=0, column=0, sticky="ew", padx=10, pady=(10, 5))
+        settings.columnconfigure(1, weight=1)
+
+        self.folder_button = ttk.Button(settings, text="Models folder...", command=self.chooseFolder)
+        self.folder_button.grid(row=0, column=0, padx=5, pady=5)
+        ttk.Label(settings, textvariable=self.folder).grid(row=0, column=1, columnspan=4, sticky="w")
+        ttk.Label(settings, text="Model:").grid(row=1, column=0, padx=5, sticky="e")
+        self.model_select = ttk.Combobox(settings, textvariable=self.model, state="readonly")
+        self.model_select.grid(row=1, column=1, sticky="ew", padx=5, pady=5)
+        ttk.Label(settings, text="Compression:").grid(row=1, column=2, padx=5)
+        self.compression_select = ttk.Combobox(
+            settings, textvariable=self.compression, values=("none", "summary", "semantic"),
+            state="readonly", width=10,
+        )
+        self.compression_select.grid(row=1, column=3, padx=5)
+        self.load_button = ttk.Button(settings, text="Load model", command=self.loadModel)
+        self.load_button.grid(row=1, column=4, padx=5)
+        self.unload_button = ttk.Button(settings, text="Unload model", command=self.unloadModel)
+        self.unload_button.grid(row=1, column=5, padx=5)
+
+        ttk.Label(self.root, textvariable=self.status).grid(
+            row=1, column=0, sticky="w", padx=12, pady=5
+        )
+        panes = ttk.Panedwindow(self.root, orient=tk.HORIZONTAL)
+        panes.grid(row=2, column=0, sticky="nsew", padx=10, pady=(0, 10))
+
+        chat_frame = ttk.LabelFrame(panes, text="Chat")
+        chat_frame.columnconfigure(0, weight=1)
+        chat_frame.rowconfigure(0, weight=1)
+        transcript_frame, self.transcript = self.createTextArea(chat_frame)
+        self.transcript.tag_configure("You", foreground="#80d99c")
+        self.transcript.tag_configure("Model", foreground="#92c4ff")
+        self.transcript.tag_configure("System", foreground="#ff9a93")
+        transcript_frame.grid(row=0, column=0, columnspan=2, sticky="nsew", padx=5, pady=5)
+        ttk.Label(chat_frame, textvariable=self.progress).grid(
+            row=1, column=0, columnspan=2, sticky="w", padx=5
+        )
+        self.progress_bar = ttk.Progressbar(chat_frame, mode="indeterminate")
+        self.progress_bar.grid(row=2, column=0, columnspan=2, sticky="ew", padx=5, pady=(0, 5))
+        self.entry = ttk.Entry(chat_frame, textvariable=self.input_text)
+        self.entry.grid(row=3, column=0, sticky="ew", padx=(5, 2), pady=(0, 5))
+        self.entry.bind("<Return>", lambda _: self.sendMessage())
+        self.send_button = ttk.Button(chat_frame, text="Send", command=self.sendMessage)
+        self.send_button.grid(row=3, column=1, padx=(2, 5), pady=(0, 5))
+        panes.add(chat_frame, weight=1)
+
+        context_frame = ttk.LabelFrame(panes, text="Backend context")
+        context_frame.columnconfigure(0, weight=1)
+        context_frame.rowconfigure(0, weight=1)
+        context_text_frame, self.context_view = self.createTextArea(context_frame)
+        context_text_frame.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
+        panes.add(context_frame, weight=1)
+
+    def setFolder(self, folder: Path, save: bool):
+        try:
+            folder = folder.resolve()
+            models = getModels(folder)
+            if save:
+                save_folder(folder)
+        except (OSError, UnicodeError) as error:
+            messagebox.showerror("Models folder", str(error), parent=self.root)
+            return
+        self.folder.set(str(folder))
+        self.model_select.configure(values=models)
+        self.model.set("")
+        if not models:
+            self.status.set("No files found in the selected folder.")
+
+    def chooseFolder(self):
+        folder = filedialog.askdirectory(
+            parent=self.root, title="Select Models Folder", initialdir=self.folder.get() or None
+        )
+        if folder:
+            self.setFolder(Path(folder), save=True)
+
+    def updateControls(self):
+        selecting = not self.busy and self.chat is None
+        chatting = not self.busy and self.chat is not None
+        self.folder_button.configure(state="normal" if selecting else "disabled")
+        self.model_select.configure(state="readonly" if selecting else "disabled")
+        self.compression_select.configure(state="readonly" if selecting else "disabled")
+        self.load_button.configure(state="normal" if selecting else "disabled")
+        self.unload_button.configure(state="normal" if chatting else "disabled")
+        self.entry.configure(state="normal" if chatting else "disabled")
+        self.send_button.configure(state="normal" if chatting else "disabled")
+
+    def startWork(self, stage: str, action: Callable[[], object], result_event: str):
+        self.busy = True
+        self.stage = stage
+        self.started = monotonic()
+        self.updateControls()
+        self.updateProgress()
+        self.progress_bar.start()
+
+        def run():
+            try:
+                result = action()
+            except Exception as error:
+                self.events.put(("error", error))
+            else:
+                self.events.put((result_event, result))
+
+        try:
+            Thread(target=run, daemon=True).start()
+        except RuntimeError as error:
+            self.events.put(("error", error))
+
+    def loadModel(self):
+        folder = self.folder.get()
+        name = self.model.get()
+        path = Path(folder) / name
+        if not folder or not name or not path.is_file():
+            messagebox.showerror("Load model", "Select an existing model file.", parent=self.root)
+            return
+        compression = CompressionMethod[self.compression.get().upper()]
+        self.startWork(
+            "Loading model",
+            lambda: Chat(model_path=str(path), compression_method=compression),
+            "loaded",
+        )
+
+    def unloadModel(self):
+        if self.chat is None:
+            return
+        if self.chat.messages and not messagebox.askyesno(
+            "Unload model", "Unload the model and discard this conversation?", parent=self.root
+        ):
+            return
+        try:
+            self.chat.model.close()
+        except (OSError, RuntimeError) as error:
+            messagebox.showerror("Unload model", str(error), parent=self.root)
+            return
+        self.chat = None
+        self.display_messages = []
+        self.last_request = None
+        self.last_usage = None
+        self.compressed = None
+        self.context_label = "Saved context"
+        self.request_label = "No request sent yet"
+        self.replaceText(self.transcript, "")
+        self.status.set("Select a model and load it to start a new conversation.")
+        self.updateControls()
+        self.renderContext()
+
+    def sendMessage(self):
+        chat = self.chat
+        text = self.input_text.get()
+        if self.busy or chat is None or not text.strip():
+            return
+        self.pending_text = text
+        self.input_text.set("")
+        self.appendChat("You", text)
+        self.last_request = None
+        self.last_usage = None
+        self.compressed = None
+        self.request_label = "Preparing request"
+        self.renderContext()
+
+        def prepared(
+            messages: list[Message],
+            request: list[ChatCompletionRequestMessage],
+            compressed: bool,
+        ):
+            self.events.put(("prepared", PreparedContext(messages, request, compressed)))
+
+        self.startWork(
+            "Preparing context",
+            lambda: chat.send(text, onContextPrepared=prepared),
+            "reply",
+        )
+
+    def pollEvents(self):
+        try:
+            while True:
+                kind, value = self.events.get_nowait()
+                if kind == "prepared" and isinstance(value, PreparedContext):
+                    self.display_messages = value.messages
+                    self.context_label = "Prepared context (not yet saved)"
+                    self.last_request = value.request
+                    self.request_label = "Request being generated"
+                    self.compressed = value.compressed
+                    self.stage = "Generating response"
+                    self.renderContext()
+                    continue
+                self.busy = False
+                self.progress_bar.stop()
+                self.progress.set("")
+                if kind == "loaded" and isinstance(value, Chat):
+                    self.chat = value
+                    self.display_messages = value.messages
+                    self.status.set("Model loaded. Enter a message to begin.")
+                elif kind == "reply" and isinstance(value, str) and self.chat is not None:
+                    self.appendChat("Model", value)
+                    self.display_messages = self.chat.messages
+                    self.context_label = "Saved context"
+                    self.request_label = "Last completed request"
+                    self.last_usage = self.chat.lastUsage
+                    self.status.set("Ready.")
+                elif kind == "error" and isinstance(value, Exception):
+                    if self.chat is not None:
+                        self.display_messages = self.chat.messages
+                        self.context_label = "Saved context"
+                        self.request_label = (
+                            "Last request failed" if self.last_request is not None
+                            else "Request was not sent"
+                        )
+                        self.input_text.set(self.pending_text)
+                        self.appendChat("System", "Request failed; it was not saved.")
+                    self.status.set("An error occurred.")
+                    messagebox.showerror(
+                        "Error", f"{type(value).__name__}: {value}", parent=self.root
+                    )
+                else:
+                    raise RuntimeError(f"Unexpected background event: {kind}")
+                self.updateControls()
+                self.renderContext()
+                if self.close_when_idle:
+                    self.root.destroy()
+                    return
+        except Empty:
+            pass
+
+        if self.busy:
+            self.updateProgress()
+        self.root.after(100, self.pollEvents)
+
+    def updateProgress(self):
+        elapsed = int(monotonic() - self.started)
+        text = f"{self.stage}... Working for {elapsed} seconds"
+        self.status.set(text)
+        self.progress.set(text)
+
+    def appendChat(self, sender: str, text: str):
+        self.transcript.configure(state="normal")
+        self.transcript.insert(tk.END, f"{sender}: ", (sender,))
+        self.transcript.insert(tk.END, f"{text}\n\n")
+        self.transcript.configure(state="disabled")
+        self.transcript.see(tk.END)
+
+    @staticmethod
+    def replaceText(widget: tk.Text, text: str):
+        widget.configure(state="normal")
+        widget.delete("1.0", tk.END)
+        widget.insert("1.0", text)
+        widget.configure(state="disabled")
+
+    def renderContext(self):
+        if self.chat is None:
+            self.replaceText(self.context_view, "Load a model to view its context.")
+            return
+        lines = [
+            f"Model: {self.chat.model_path}",
+            f"Compression: {self.chat.compression_method.name.lower()}",
+            f"Context limit: {self.chat.tokenLimit} tokens",
+        ]
+        if self.last_usage is not None:
+            lines.extend([
+                f"Last request prompt: {self.last_usage['prompt_tokens']} tokens",
+                f"Last response: {self.last_usage['completion_tokens']} tokens",
+                f"Last request total: {self.last_usage['total_tokens']} tokens",
+            ])
+        else:
+            lines.append(
+                "Token usage: unavailable from model"
+                if self.request_label == "Last completed request"
+                else "Token usage: available after a response"
+            )
+        if self.compressed is not None:
+            lines.append(f"Compression applied to request: {'yes' if self.compressed else 'no'}")
+
+        summaries = [m.rawText for m in self.display_messages if m.sender == Sender.SUMMARY]
+        lines.extend(["", "ROLLING SUMMARY", summaries[0] if summaries else "(none)"])
+        lines.extend(["", self.context_label.upper()])
+        conversation = [m for m in self.display_messages if m.sender != Sender.SUMMARY]
+        if conversation:
+            for message in conversation:
+                lines.extend([f"{message.sender.value}:", message.rawText, ""])
+        else:
+            lines.append("(empty)")
+        lines.extend(["", self.request_label.upper()])
+        if self.last_request is not None:
+            for message in self.last_request:
+                lines.extend([f"{message['role']}:", str(message.get("content", "")), ""])
+        self.replaceText(self.context_view, "\n".join(lines))
+
+    def close(self):
+        if self.busy:
+            if messagebox.askyesno(
+                "Work in progress",
+                "Close the app after the current operation finishes?",
+                parent=self.root,
+            ):
+                self.close_when_idle = True
+            return
+        self.root.destroy()
