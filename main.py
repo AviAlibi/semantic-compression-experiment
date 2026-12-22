@@ -1,6 +1,6 @@
 from functions.helpers import clearScreen, modelSelectorLoop
 from functions.setParentFolder import setParentFolder
-from functions.chatLoop import chatLoop
+from functions.chatLoop import chatLoop, workingTimer
 from classes.chat import Chat, CompressionMethod
 
 def main():
@@ -16,7 +16,8 @@ def main():
 
     print(f"\nInitiating llama chat for: {selectedModel}")
 
-    chat = Chat(model_path=selectedModel, compression_method=CompressionMethod[selectedCompression.upper()])
+    with workingTimer():
+        chat = Chat(model_path=selectedModel, compression_method=CompressionMethod[selectedCompression.upper()])
 
     chatLoop(chat)
 

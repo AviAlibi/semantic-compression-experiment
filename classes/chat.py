@@ -12,22 +12,23 @@ class CompressionMethod(Enum):
     SUMMARY = "summary"
 
 class Chat:
-    def __init__(self, model_path: str, compression_method: CompressionMethod = CompressionMethod.SUMMARY):
+    def __init__(self, model_path: str, compression_method: CompressionMethod = CompressionMethod.SUMMARY, tokenLimit: int = 4096):
         self.model_path = model_path
         self.compression_method = compression_method
-        self.model = Llama(model_path=model_path, n_ctx=4096, verbose=False)
+        self.tokenLimit = tokenLimit
+        self.model = Llama(model_path=model_path, n_ctx=tokenLimit, verbose=False)
         self.messages: list[Message] = []
 
     def send(self, text: str) -> str:
         # Prepare the request without changing the saved conversation.
         user_message = Message(text, Sender.USER)
-        context = self.messages + [user_message]
-        if self.compression_method == CompressionMethod.SEMANTIC:
-            context = semanticCompression(context)
-        elif self.compression_method == CompressionMethod.SUMMARY:
-            context = summaryCompression(context)
+        messages = self.messages + [user_message]
+        if self.compression_method == CompressionMethod.SUMMARY:
+            context = summaryCompression(model=self.model, messages=messages, tokenLimit=self.tokenLimit)
+        elif self.compression_method == CompressionMethod.SEMANTIC:
+            context = semanticCompression(messages)
         else:
-            context = context
+            context = messages
 
         model_messages: list[ChatCompletionRequestMessage] = []
         for message in context:

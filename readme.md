@@ -19,7 +19,8 @@ path. The app does not filter or load the files.
 
 After selecting a model, choose `none` for uncompressed chat, then enter messages
 in the terminal. Type `exit` or `quit` to stop. Uncompressed chat passes the full
-conversation history to the model until its context window is reached.
+conversation history to the model until its context window is reached. A
+working timer updates while the model loads and while each response is generated.
 
 Summary and semantic compression are placeholders and raise
 `NotImplementedError`. The chat's `snapshot()` returns its data as a dictionary;
