@@ -126,7 +126,11 @@ class Chat:
                 onStatus=self.onStatus,
             )
         elif self.compression_method == CompressionMethod.SEMANTIC:
-            context = semanticCompression(messages)
+            context = semanticCompression(
+                messages,
+                self.model,
+                self.tokenLimit,
+            )
         else:
             context = messages
 
@@ -179,9 +183,9 @@ class Chat:
         """Whether the last reply was cut off and there is room to resume it."""
         if not self.lastResponseTruncated:
             return False
-        # Summary compression can free up space; otherwise it must exist already.
+        # Compression can free up space; otherwise it must exist already.
         return (
-            self.compression_method == CompressionMethod.SUMMARY
+            self.compression_method != CompressionMethod.NONE
             or self.lastUsage is None
             or self.model.n_ctx() - self.lastUsage["total_tokens"] >= MINIMUM_ROOM
         )
@@ -200,6 +204,12 @@ class Chat:
                 self.model,
                 self.tokenLimit,
                 onStatus=self.onStatus,
+            )
+        elif self.compression_method == CompressionMethod.SEMANTIC:
+            messages = semanticCompression(
+                messages,
+                self.model,
+                self.tokenLimit,
             )
 
         partial = messages[-1].rawText

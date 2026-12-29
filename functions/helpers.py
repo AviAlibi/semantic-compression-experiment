@@ -1,4 +1,7 @@
 from pathlib import Path
+from typing import Callable
+
+from classes.message import Message, Sender
 
 
 def getModels(folder_path: str | Path) -> list[str]:
@@ -7,6 +10,46 @@ def getModels(folder_path: str | Path) -> list[str]:
         for entry in sorted(Path(folder_path).iterdir())
         if entry.is_file()
     ]
+
+def splitHistory(
+    history: list[Message],
+    countMessageTokens: Callable[[Message], int],
+    tokenLimit: int,
+    retainRatio: float,
+) -> int:
+    """Index where the recent messages that stay word for word begin."""
+    # Keep the last question and reply with the new message, so follow-ups such
+    # as "fix that code" work, unless that reply fills most of the context.
+    latestTokens = sum(countMessageTokens(m) for m in history[-3:])
+    minimumKept = 3 if latestTokens <= tokenLimit // 2 else 1
+
+    retainedTokens = 0
+    splitIndex = len(history)
+
+    for index in range(len(history) - 1, -1, -1):
+        messageTokens = countMessageTokens(history[index])
+
+        if history[index].sender == Sender.SUMMARY:
+            break
+
+        if (
+            retainedTokens + messageTokens > int(tokenLimit * retainRatio)
+            and len(history) - splitIndex >= minimumKept
+        ):
+            break
+
+        retainedTokens += messageTokens
+        splitIndex = index
+
+    # Avoid splitting a user/assistant turn.
+    while (
+        0 < splitIndex < len(history)
+        and history[splitIndex].sender == Sender.MODEL
+    ):
+        splitIndex -= 1
+
+    return splitIndex
+
 
 def clearScreen():
     import os

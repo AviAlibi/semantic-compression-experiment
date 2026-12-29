@@ -13,6 +13,7 @@ from classes.chat import Chat, CompressionMethod, DEFAULT_CONTEXT_TOKENS
 from classes.message import Message, Sender
 from functions.gpuDetection import detectGpu
 from functions.helpers import getModels
+from functions.semanticCompression import fromShorthand
 from functions.setParentFolder import load_folder, save_folder
 
 
@@ -558,7 +559,9 @@ class ChatWindow:
         summaries = [
             m.rawText for m in self.display_messages if m.sender == Sender.SUMMARY
         ]
-        lines.extend(["", "ROLLING SUMMARY", "\n\n".join(summaries) or "(none yet)"])
+        lines.extend(["", "COMPRESSED MEMORY", "\n\n".join(summaries) or "(none yet)"])
+        if summaries and chat and chat.compression_method == CompressionMethod.SEMANTIC:
+            lines.extend(["", "SHORTHAND READ BACK", fromShorthand("\n".join(summaries))])
         lines.extend(["", self.context_label.upper()])
         if self.display_messages:
             for message in self.display_messages:

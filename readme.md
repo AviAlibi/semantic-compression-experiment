@@ -63,6 +63,14 @@ the corresponding information is available.
 Choose `summary` to compress as you chat: near 80% of the context limit, older
 messages are replaced with a summary and recent ones stay as they are. This
 repeats, updating the same summary, whenever the context fills up again.
-`semantic` is a placeholder that raises `NotImplementedError`.
+
+Choose `semantic` to store older messages as shorthand instead. A dictionary
+turns phrases into symbols and drops filler words, so "David is migrating the
+psql database in prod to a mongodb instance" becomes "David migrating psql
+database in prod -> mongodb instance". It uses no model calls, so it is instant.
+Your messages are kept in full as shorthand; older replies keep only their start.
+The model reads the shorthand using a short legend, and the context panel also
+shows it read back as words. Edit `functions/semanticDictionary.py` to change it.
+
 The chat's `snapshot()` returns its data as a dictionary; saving or restoring
 that data is not implemented.

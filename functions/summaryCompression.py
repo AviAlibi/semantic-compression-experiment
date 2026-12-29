@@ -2,6 +2,7 @@ from typing import Callable
 
 from llama_cpp import Llama
 from classes.message import Message, Sender
+from functions.helpers import splitHistory
 
 
 def summaryCompression(
@@ -32,7 +33,6 @@ def summaryCompression(
     if currentTokens < tokenLimit * threshold:
         return messages
 
-    retainTokens = int(tokenLimit * retainRatio)
     summaryTokens = max(1, int(tokenLimit * summaryRatio))
 
     # Approximate chat-template overhead.
@@ -52,37 +52,10 @@ def summaryCompression(
     if len(history) < 2:
         return messages
 
-    # Keep the last question and reply with the new message, so follow-ups such
-    # as "fix that code" work, unless that reply fills most of the context.
-    latestTokens = sum(countMessageTokens(m) for m in history[-3:])
-    minimumKept = 3 if latestTokens <= tokenLimit // 2 else 1
-
     # Keep recent conversation intact.
-    retainedTokens = 0
-    splitIndex = len(history)
-
-    for index in range(len(history) - 1, -1, -1):
-        message = history[index]
-        messageTokens = countMessageTokens(message)
-
-        if message.sender == Sender.SUMMARY:
-            break
-
-        if (
-            retainedTokens + messageTokens > retainTokens
-            and len(history) - splitIndex >= minimumKept
-        ):
-            break
-
-        retainedTokens += messageTokens
-        splitIndex = index
-
-    # Avoid splitting a user/assistant turn.
-    while (
-        0 < splitIndex < len(history)
-        and history[splitIndex].sender == Sender.MODEL
-    ):
-        splitIndex -= 1
+    splitIndex = splitHistory(
+        history, countMessageTokens, tokenLimit, retainRatio
+    )
 
     olderMessages = history[:splitIndex]
     recentMessages = history[splitIndex:]
