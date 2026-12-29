@@ -34,6 +34,16 @@ listed without filtering; choose a compatible model file. Unload the model to
 choose another model or compression method. The interface uses a dark theme;
 the title bar and native dialogs follow the operating system's appearance.
 
+**Allow GPU Utilization?** defaults to `false`, which runs the model on the CPU.
+It can be changed only when a usable GPU is found; otherwise it stays `false`
+and the reason is shown beside it. Intel Macs always use the CPU because
+llama.cpp's Metal backend produces garbled text on their AMD GPUs.
+
+**Max response tokens** caps each reply. Choose a preset, type a number, or use
+`unlimited` to allow all remaining context. If a reply is cut off, the chat asks
+whether to keep generating; the reply then resumes where it stopped. Both settings are locked while a
+model is loaded.
+
 ## Conversation context
 
 Choose `none` for uncompressed chat. Uncompressed chat passes the full
@@ -50,7 +60,9 @@ after its response was added.
 The panel displays its fields before a model is loaded, with placeholders until
 the corresponding information is available.
 
-Summary and semantic compression are placeholders and raise
-`NotImplementedError`. Choose `none` for working, uncompressed chat.
+Choose `summary` to compress as you chat: near 80% of the context limit, older
+messages are replaced with a summary and recent ones stay as they are. This
+repeats, updating the same summary, whenever the context fills up again.
+`semantic` is a placeholder that raises `NotImplementedError`.
 The chat's `snapshot()` returns its data as a dictionary; saving or restoring
 that data is not implemented.

@@ -1,4 +1,5 @@
 from llama_cpp import Llama
+from llama_cpp.llama_chat_format import Jinja2ChatFormatter
 from llama_cpp.llama_types import ChatCompletionRequestMessage, CompletionUsage
 from enum import Enum
 from typing import Callable
@@ -9,6 +10,8 @@ from functions.summaryCompression import summaryCompression
 
 
 DEFAULT_CONTEXT_TOKENS = 10000
+# Fewest free tokens worth continuing a cut-off reply for.
+MINIMUM_ROOM = 32
 
 
 class CompressionMethod(Enum):
@@ -23,42 +26,34 @@ class Chat:
         model_path: str,
         compression_method: CompressionMethod = CompressionMethod.NONE,
         tokenLimit: int = DEFAULT_CONTEXT_TOKENS,
+        useGpu: bool = False,
+        maxResponseTokens: int | None = None,
     ):
         self.model_path = model_path
         self.compression_method = compression_method
         self.tokenLimit = tokenLimit
+        self.useGpu = useGpu
+        # None allows a response to use all remaining context.
+        self.maxResponseTokens = maxResponseTokens
         self.model = Llama(
             model_path=model_path,
             n_ctx=tokenLimit,
-            n_gpu_layers=-1,
+            n_gpu_layers=-1 if useGpu else 0,
+            # Zero GPU layers alone can still leave some work on the GPU.
+            offload_kqv=useGpu,
+            op_offload=useGpu,
             verbose=False,
         )
         self.messages: list[Message] = []
         self.lastUsage: CompletionUsage | None = None
+        self.lastResponseTruncated = False
+        # Optional; told what is happening while a request is processed.
+        self.onStatus: Callable[[str], None] | None = None
 
-    def send(
-        self,
-        text: str,
-        onContextPrepared: Callable[
-            [list[Message], list[ChatCompletionRequestMessage], bool], None
-        ] | None = None,
-    ) -> str:
-        # Prepare the request without changing the saved conversation.
-        user_message = Message(text, Sender.USER)
-        messages = self.messages + [user_message]
-
-        # Apply the selected compression method.
-        if self.compression_method == CompressionMethod.SUMMARY:
-            context = summaryCompression(
-                messages,
-                self.model,
-                self.tokenLimit,
-            )
-        elif self.compression_method == CompressionMethod.SEMANTIC:
-            context = semanticCompression(messages)
-        else:
-            context = messages
-
+    @staticmethod
+    def buildModelMessages(
+        context: list[Message],
+    ) -> list[ChatCompletionRequestMessage]:
         # Convert internal messages into model-compatible messages.
         model_messages: list[ChatCompletionRequestMessage] = []
         summaries: list[str] = []
@@ -109,6 +104,34 @@ class Chat:
                     "content": historicalContext,
                 })
 
+        return model_messages
+
+    def send(
+        self,
+        text: str,
+        onContextPrepared: Callable[
+            [list[Message], list[ChatCompletionRequestMessage], bool], None
+        ] | None = None,
+    ) -> str:
+        # Prepare the request without changing the saved conversation.
+        user_message = Message(text, Sender.USER)
+        messages = self.messages + [user_message]
+
+        # Apply the selected compression method.
+        if self.compression_method == CompressionMethod.SUMMARY:
+            context = summaryCompression(
+                messages,
+                self.model,
+                self.tokenLimit,
+                onStatus=self.onStatus,
+            )
+        elif self.compression_method == CompressionMethod.SEMANTIC:
+            context = semanticCompression(messages)
+        else:
+            context = messages
+
+        model_messages = self.buildModelMessages(context)
+
         # Notify the caller that context preparation is complete.
         if onContextPrepared is not None:
             onContextPrepared(
@@ -120,7 +143,7 @@ class Chat:
         # Generate the model response.
         response = self.model.create_chat_completion(
             messages=model_messages,
-            max_tokens=None,
+            max_tokens=self.maxResponseTokens,
             stream=False,
         )
 
@@ -143,10 +166,101 @@ class Chat:
         self.messages = context + [Message(reply, Sender.MODEL)]
         self.lastUsage = response.get("usage")
 
-        if response["choices"][0]["finish_reason"] == "length":
+        self.lastResponseTruncated = (
+            response["choices"][0]["finish_reason"] == "length"
+        )
+
+        if self.lastResponseTruncated:
             print("Response stopped: token limit reached.")
 
         return reply
+
+    def canContinue(self) -> bool:
+        """Whether the last reply was cut off and there is room to resume it."""
+        if not self.lastResponseTruncated:
+            return False
+        # Summary compression can free up space; otherwise it must exist already.
+        return (
+            self.compression_method == CompressionMethod.SUMMARY
+            or self.lastUsage is None
+            or self.model.n_ctx() - self.lastUsage["total_tokens"] >= MINIMUM_ROOM
+        )
+
+    def continueReply(self) -> str:
+        """Resume the last reply where it was cut off; returns the new text."""
+        if not self.lastResponseTruncated:
+            raise RuntimeError("The last reply was not cut off.")
+
+        messages = self.messages
+
+        # The unfinished reply also uses context, so compress if needed.
+        if self.compression_method == CompressionMethod.SUMMARY:
+            messages = summaryCompression(
+                messages,
+                self.model,
+                self.tokenLimit,
+                onStatus=self.onStatus,
+            )
+
+        partial = messages[-1].rawText
+
+        # Format the conversation up to the reply, then add the unfinished text
+        # so the model carries on from it instead of starting a new reply.
+        template = self.model.metadata.get("tokenizer.chat_template")
+
+        if template is None:
+            raise RuntimeError(
+                "This model has no chat template, so replies cannot be continued."
+            )
+
+        bos, eos = (
+            self.model.detokenize([token], special=True).decode("utf-8")
+            if token != -1 else ""
+            for token in (self.model.token_bos(), self.model.token_eos())
+        )
+        formatted = Jinja2ChatFormatter(
+            template=template, eos_token=eos, bos_token=bos,
+        )(messages=self.buildModelMessages(messages[:-1]))
+
+        prompt = self.model.tokenize(
+            (formatted.prompt + partial).encode("utf-8"),
+            add_bos=not formatted.added_special,
+            special=True,
+        )
+        room = self.model.n_ctx() - len(prompt)
+
+        if room < MINIMUM_ROOM:
+            raise RuntimeError(
+                "There is no room left in the context to continue this reply."
+            )
+
+        if self.onStatus is not None:
+            self.onStatus("Continuing reply")
+
+        response = self.model.create_completion(
+            prompt=prompt,
+            max_tokens=min(self.maxResponseTokens or room, room),
+            # The defaults of create_chat_completion, to match the first part.
+            temperature=0.2,
+            top_p=0.95,
+            repeat_penalty=1.0,
+            stop=formatted.stop,
+            stream=False,
+        )
+
+        if not isinstance(response, dict) or not response["choices"]:
+            raise RuntimeError("The model returned no text.")
+
+        text = response["choices"][0]["text"]
+
+        # Save the longer reply only after a successful response.
+        self.messages = messages[:-1] + [Message(partial + text, Sender.MODEL)]
+        self.lastUsage = response.get("usage")
+        self.lastResponseTruncated = (
+            response["choices"][0]["finish_reason"] == "length"
+        )
+
+        return text
 
     def snapshot(self) -> dict:
         return {

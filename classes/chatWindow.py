@@ -10,7 +10,8 @@ from typing import Callable
 from llama_cpp.llama_types import ChatCompletionRequestMessage, CompletionUsage
 
 from classes.chat import Chat, CompressionMethod, DEFAULT_CONTEXT_TOKENS
-from classes.message import Message
+from classes.message import Message, Sender
+from functions.gpuDetection import detectGpu
 from functions.helpers import getModels
 from functions.setParentFolder import load_folder, save_folder
 
@@ -23,6 +24,7 @@ BORDER = "#555555"
 FOREGROUND = "#eeeeee"
 DISABLED = "#999999"
 ACCENT = "#4d9ee8"
+UNLIMITED = "unlimited"
 
 
 @dataclass
@@ -58,6 +60,9 @@ class ChatWindow:
         self.model = tk.StringVar()
         self.compression = tk.StringVar(value="none")
         self.token_limit = tk.StringVar(value=str(DEFAULT_CONTEXT_TOKENS))
+        self.max_response = tk.StringVar(value=UNLIMITED)
+        self.gpu_status = detectGpu()
+        self.allow_gpu = tk.StringVar(value="false")
         self.status = tk.StringVar(value="Select a models folder and model.")
         self.progress = tk.StringVar()
         self.input_text = tk.StringVar()
@@ -175,8 +180,30 @@ class ChatWindow:
         self.unload_button = ttk.Button(settings, text="Unload model", command=self.unloadModel)
         self.unload_button.grid(row=1, column=5, padx=5)
         ttk.Label(settings, text="Context tokens:").grid(row=2, column=0, padx=5, sticky="e")
-        self.token_limit_entry = ttk.Entry(settings, textvariable=self.token_limit, width=12)
-        self.token_limit_entry.grid(row=2, column=1, sticky="w", padx=5, pady=5)
+        options = ttk.Frame(settings)
+        options.grid(row=2, column=1, columnspan=5, sticky="w")
+        self.token_limit_entry = ttk.Entry(options, textvariable=self.token_limit, width=12)
+        self.token_limit_entry.pack(side=tk.LEFT, padx=5, pady=5)
+        ttk.Label(options, text="Max response tokens:").pack(side=tk.LEFT, padx=(15, 5))
+        self.max_response_select = ttk.Combobox(
+            options, textvariable=self.max_response, width=10,
+            values=(UNLIMITED, "320", "1024", "2048", "4096"),
+        )
+        self.max_response_select.pack(side=tk.LEFT)
+
+        ttk.Label(settings, text="Allow GPU Utilization?").grid(
+            row=3, column=0, padx=5, sticky="e"
+        )
+        gpu_options = ttk.Frame(settings)
+        gpu_options.grid(row=3, column=1, columnspan=5, sticky="w")
+        self.gpu_select = ttk.Combobox(
+            gpu_options, textvariable=self.allow_gpu, values=("false", "true"),
+            state="readonly", width=10,
+        )
+        self.gpu_select.pack(side=tk.LEFT, padx=5, pady=5)
+        ttk.Label(
+            gpu_options, text=self.gpu_status.reason, foreground=DISABLED
+        ).pack(side=tk.LEFT, padx=5)
 
         ttk.Label(self.root, textvariable=self.status).grid(
             row=1, column=0, sticky="w", padx=12, pady=5
@@ -195,6 +222,19 @@ class ChatWindow:
         ttk.Label(chat_frame, textvariable=self.progress).grid(
             row=1, column=0, columnspan=2, sticky="w", padx=5
         )
+        # Shares the progress row, which is empty whenever this is shown.
+        self.continue_prompt = ttk.Frame(chat_frame)
+        self.continue_prompt.grid(row=1, column=0, columnspan=2, sticky="w", padx=5)
+        ttk.Label(
+            self.continue_prompt, text="The reply was cut off. Keep generating?"
+        ).pack(side=tk.LEFT)
+        ttk.Button(
+            self.continue_prompt, text="Keep generating", command=self.continueReply
+        ).pack(side=tk.LEFT, padx=5)
+        ttk.Button(
+            self.continue_prompt, text="Stop here", command=self.continue_prompt.grid_remove
+        ).pack(side=tk.LEFT)
+        self.continue_prompt.grid_remove()
         self.progress_bar = ttk.Progressbar(chat_frame, mode="indeterminate")
         self.progress_bar.grid(row=2, column=0, columnspan=2, sticky="ew", padx=5, pady=(0, 5))
         self.entry = ttk.Entry(chat_frame, textvariable=self.input_text)
@@ -240,6 +280,10 @@ class ChatWindow:
         self.model_select.configure(state="readonly" if selecting else "disabled")
         self.compression_select.configure(state="readonly" if selecting else "disabled")
         self.token_limit_entry.configure(state="normal" if selecting else "disabled")
+        self.max_response_select.configure(state="normal" if selecting else "disabled")
+        self.gpu_select.configure(
+            state="readonly" if selecting and self.gpu_status.available else "disabled"
+        )
         self.load_button.configure(state="normal" if selecting else "disabled")
         self.unload_button.configure(state="normal" if chatting else "disabled")
         self.entry.configure(state="normal" if chatting else "disabled")
@@ -247,6 +291,7 @@ class ChatWindow:
 
     def startWork(self, stage: str, action: Callable[[], object], result_event: str):
         self.busy = True
+        self.continue_prompt.grid_remove()
         self.stage = stage
         self.started = monotonic()
         self.updateControls()
@@ -283,10 +328,25 @@ class ChatWindow:
                 "Context tokens", "Enter a token limit from 1 to 4294967295.", parent=self.root
             )
             return
+        response_text = self.max_response.get().strip().lower()
+        max_response = None
+        if response_text != UNLIMITED:
+            if not response_text.isdecimal() or int(response_text) < 1:
+                messagebox.showerror(
+                    "Max response tokens",
+                    f"Enter a whole number of at least 1, or '{UNLIMITED}'.",
+                    parent=self.root,
+                )
+                return
+            max_response = int(response_text)
+        use_gpu = self.gpu_status.available and self.allow_gpu.get() == "true"
         compression = CompressionMethod[self.compression.get().upper()]
         self.startWork(
             "Loading model",
-            lambda: Chat(model_path=str(path), compression_method=compression, tokenLimit=token_limit),
+            lambda: Chat(
+                model_path=str(path), compression_method=compression,
+                tokenLimit=token_limit, useGpu=use_gpu, maxResponseTokens=max_response,
+            ),
             "loaded",
         )
 
@@ -303,6 +363,7 @@ class ChatWindow:
             messagebox.showerror("Unload model", str(error), parent=self.root)
             return
         self.chat = None
+        self.continue_prompt.grid_remove()
         self.display_messages = []
         self.last_request = None
         self.last_usage = None
@@ -341,6 +402,12 @@ class ChatWindow:
             "reply",
         )
 
+    def continueReply(self):
+        if self.busy or self.chat is None:
+            return
+        self.pending_text = ""
+        self.startWork("Continuing reply", self.chat.continueReply, "continued")
+
     def pollEvents(self):
         try:
             while True:
@@ -354,20 +421,34 @@ class ChatWindow:
                     self.stage = "Generating response"
                     self.renderContext()
                     continue
+                if kind == "stage" and isinstance(value, str):
+                    self.stage = value
+                    continue
                 self.busy = False
                 self.progress_bar.stop()
                 self.progress.set("")
                 if kind == "loaded" and isinstance(value, Chat):
                     self.chat = value
+                    self.chat.onStatus = lambda text: self.events.put(("stage", text))
                     self.display_messages = value.messages
                     self.status.set("Model loaded. Enter a message to begin.")
-                elif kind == "reply" and isinstance(value, str) and self.chat is not None:
-                    self.appendChat("Model", value)
+                elif (
+                    kind in ("reply", "continued")
+                    and isinstance(value, str) and self.chat is not None
+                ):
+                    if kind == "reply":
+                        self.appendChat("Model", value)
+                    else:
+                        self.extendReply(value)
                     self.display_messages = self.chat.messages
                     self.context_label = "Saved context"
                     self.request_label = "Last completed request"
                     self.last_usage = self.chat.lastUsage
                     self.status.set("Ready.")
+                    if self.chat.canContinue():
+                        self.continue_prompt.grid()
+                    elif self.chat.lastResponseTruncated:
+                        self.status.set("The reply was cut off because the context is full.")
                 elif kind == "error" and isinstance(value, Exception):
                     if self.chat is not None:
                         self.display_messages = self.chat.messages
@@ -376,8 +457,11 @@ class ChatWindow:
                             "Last request failed" if self.last_request is not None
                             else "Request was not sent"
                         )
-                        self.input_text.set(self.pending_text)
-                        self.appendChat("System", "Request failed; it was not saved.")
+                        if self.pending_text:
+                            self.input_text.set(self.pending_text)
+                            self.appendChat("System", "Request failed; it was not saved.")
+                        else:
+                            self.appendChat("System", "The reply could not be continued.")
                     self.status.set("An error occurred.")
                     messagebox.showerror(
                         "Error", f"{type(value).__name__}: {value}", parent=self.root
@@ -405,7 +489,20 @@ class ChatWindow:
     def appendChat(self, sender: str, text: str):
         self.transcript.configure(state="normal")
         self.transcript.insert(tk.END, f"{sender}: ", (sender,))
-        self.transcript.insert(tk.END, f"{text}\n\n")
+        self.transcript.insert(tk.END, text)
+        if sender == "Model":
+            # Marks where a continued reply is added.
+            self.transcript.mark_set("reply_end", "end-1c")
+            self.transcript.mark_gravity("reply_end", tk.LEFT)
+        self.transcript.insert(tk.END, "\n\n")
+        self.transcript.configure(state="disabled")
+        self.transcript.see(tk.END)
+
+    def extendReply(self, text: str):
+        self.transcript.configure(state="normal")
+        self.transcript.mark_gravity("reply_end", tk.RIGHT)
+        self.transcript.insert("reply_end", text)
+        self.transcript.mark_gravity("reply_end", tk.LEFT)
         self.transcript.configure(state="disabled")
         self.transcript.see(tk.END)
 
@@ -418,8 +515,13 @@ class ChatWindow:
 
     def renderContext(self):
         chat = self.chat
-        context_limit = "(not loaded)"
+        context_limit = response_limit = gpu = "(not loaded)"
         if chat:
+            response_limit = (
+                UNLIMITED if chat.maxResponseTokens is None
+                else f"{chat.maxResponseTokens} tokens"
+            )
+            gpu = "true" if chat.useGpu else "false"
             actual_limit = chat.model.n_ctx()
             context_limit = f"{actual_limit} tokens"
             if actual_limit != chat.tokenLimit:
@@ -428,6 +530,8 @@ class ChatWindow:
             f"Model: {chat.model_path if chat else '(not loaded)'}",
             f"Compression: {chat.compression_method.name.lower() if chat else '(not loaded)'}",
             f"Context limit: {context_limit}",
+            f"Max response: {response_limit}",
+            f"GPU allowed: {gpu}",
         ]
         if self.last_usage is not None:
             lines.extend([
@@ -451,10 +555,15 @@ class ChatWindow:
             compression = "yes" if self.compressed else "no"
         lines.append(f"Compression applied to request: {compression}")
 
-        lines.extend(["", "ROLLING SUMMARY", "(not implemented)"])
+        summaries = [
+            m.rawText for m in self.display_messages if m.sender == Sender.SUMMARY
+        ]
+        lines.extend(["", "ROLLING SUMMARY", "\n\n".join(summaries) or "(none yet)"])
         lines.extend(["", self.context_label.upper()])
         if self.display_messages:
             for message in self.display_messages:
+                if message.sender == Sender.SUMMARY:
+                    continue
                 lines.extend([f"{message.sender.value}:", message.rawText, ""])
         else:
             lines.append("(empty)")

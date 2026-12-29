@@ -18,6 +18,7 @@ from llama_cpp.llama_types import ChatCompletionRequestMessage
 
 from classes.chat import Chat, CompressionMethod
 from classes.message import Message, Sender
+from functions.gpuDetection import detectGpu
 
 
 HERE = Path(__file__).resolve().parent
@@ -310,6 +311,7 @@ def run_method(args: argparse.Namespace, method: str, dataset: dict, replay: lis
         "dataset": str(args.dataset),
         "replay_source": str(args.replay) if args.replay else None,
         "turns_planned": len(planned),
+        "use_gpu": detectGpu().available,
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
     write_json(output / "config.json", config)
@@ -320,6 +322,7 @@ def run_method(args: argparse.Namespace, method: str, dataset: dict, replay: lis
         model_path=str(args.model),
         compression_method=METHODS[method],
         tokenLimit=args.context,
+        useGpu=config["use_gpu"],
     )
     meter = MeasuredModel(chat.model, args.reply_tokens, args.eval_tokens)
     # No edits to the project's Chat class: the adapter delegates to its Llama.

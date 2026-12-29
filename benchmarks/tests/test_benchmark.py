@@ -16,7 +16,7 @@ from benchmarks.runBenchmark import (
 
 
 class FakeLlama:
-    def __init__(self, model_path="fake.gguf", n_ctx=500, verbose=False):
+    def __init__(self, model_path="fake.gguf", n_ctx=500, verbose=False, **kwargs):
         self.limit = n_ctx
         self.closed = False
         self.requests = []

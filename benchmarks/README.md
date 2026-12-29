@@ -26,6 +26,8 @@ python -m benchmarks.runBenchmark --model "D:\AI\models\YOUR_MODEL.gguf" --metho
 The five-turn smoke run validates loading, inference, metrics and evaluation, but
 probably won't reach the compression threshold. Run the full benchmark afterward.
 
+- The GPU is used automatically when a usable one is found, otherwise the CPU;
+  `use_gpu` in `config.json` records which
 - `--context 10000`: default context window
 - `--reply-tokens 320`: default maximum live reply size (helps control compute cost)
 - `--reply-tokens 0`: use the remaining context, like your current application
