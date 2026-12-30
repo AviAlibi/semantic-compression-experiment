@@ -1,7 +1,9 @@
-"""Compare up to five saved benchmark runs side by side in the terminal.
+"""Compare up to five saved benchmark runs side by side in the terminal, or review
+how the context of one run changed over time.
 
 Only reads files in benchmarks/results; it never changes them or loads a model.
 """
+import difflib
 import json
 import shutil
 import textwrap
@@ -305,6 +307,191 @@ def showComparison(runs):
     print(note("\nGreen numbers are the best in their row. '-' means not recorded."))
 
 
+# Reviewing one run: how its context changed over the conversation.
+
+def readMetrics(run):
+    """One row per turn, oldest first."""
+    try:
+        lines = (run["folder"] / "metrics.jsonl").read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines if line.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def readCompressions(run):
+    """The saved context before and after each compression, oldest first."""
+    events = [readJson(path) for path in (run["folder"] / "summaries").glob("summary_*.json")]
+    return sorted((e for e in events if isinstance(e, dict)), key=lambda e: e["event"])
+
+
+def noteLines(event):
+    return "\n".join(event["summaries"]).splitlines() if event else []
+
+
+def noteChanges(event, previous):
+    """Lines the compressed notes gained and lost since the previous compression."""
+    old, new = noteLines(previous), noteLines(event)
+    added, removed = [], []
+    for kind, a, b, c, d in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if kind != "equal":
+            removed += old[a:b]
+            added += new[c:d]
+    return added, removed
+
+
+def replacedMessages(event):
+    """Messages that stopped being word for word. The newest ones are always kept."""
+    before, after = (
+        [m for m in event[key] if m["sender"] != "summary"]
+        for key in ("context_before", "context_after")
+    )
+    return before[:len(before) - len(after)]
+
+
+def chartLines(metrics, width, height=12):
+    """Context size after each turn, as rows of text from top to bottom."""
+    rows = [r for r in metrics if r.get("active_history_estimated") is not None]
+    if not rows:
+        return []
+    # With more turns than columns, each column shows the last turn of its group.
+    step = -(-len(rows) // max(1, width))
+    groups = [rows[i:i + step] for i in range(0, len(rows), step)]
+    active = [g[-1]["active_history_estimated"] for g in groups]
+    raw = [g[-1]["raw_history_estimated"] for g in groups]
+    top = max(1, *active, *raw)
+    lines = []
+    for level in range(height, 0, -1):
+        middle = top * (level - 0.5) / height
+        bars = "".join("#" if a >= middle else "." if r >= middle else " " for a, r in zip(active, raw))
+        lines.append(f"{count(round(top * level / height)):>9} |{bars}")
+    lines.append(f"{0:>9} +{'-' * len(groups)}")
+    if any(r.get("compressed") for r in rows):
+        marks = "".join("^" if any(r.get("compressed") for r in g) else " " for g in groups)
+        lines.append(f"{'':>9}  {marks}")
+    first, last = f"turn {rows[0]['turn']}", f"turn {rows[-1]['turn']}"
+    lines.append(f"{'':>9}  {first}{last:>{max(len(last) + 1, len(groups) - len(first))}}")
+    return lines
+
+
+def screenWidth():
+    return max(40, shutil.get_terminal_size((100, 30)).columns - 1)
+
+
+def printWrapped(text, style, first="", rest=None):
+    """Wrap long lines but keep the line breaks the text already has."""
+    rest = " " * len(first) if rest is None else rest
+    for line in text.splitlines() or [""]:
+        print(style(textwrap.fill(line, screenWidth(), initial_indent=first, subsequent_indent=rest) or first))
+        first = rest
+
+
+def showTimeline(run, metrics, events):
+    print(heading(f"CONTEXT OVER TIME: {run.get('method')}, {run['name']}\n"))
+    chart = chartLines(metrics, screenWidth() - 11)
+    if not chart:
+        print(bad("This run has no usable metrics.jsonl, so there is no chart."))
+    for line in chart:
+        print(value(line))
+    if chart:
+        print(note("\n  # = tokens the model carried   . = extra tokens without compression   ^ = compressed"))
+        print(note("  Sizes are estimates, taken at the end of each turn."))
+
+    if not events:
+        print(note("\nNo compressions were saved for this run."))
+        return
+    print(f"\n{heading('COMPRESSIONS')}")
+    layout = "{:>4}{:>7}{:>10}{:>10}{:>9}{:>9}{:>11}{:>9}{:>9}"
+    print(label(layout.format(
+        "#", "Turn", "Before", "After", "Shrunk", "Time", "Messages", "Lines +", "Lines -",
+    )))
+    seconds = {row["turn"]: row.get("compression_seconds") for row in metrics}
+    for previous, event in zip([None, *events], events):
+        added, removed = noteChanges(event, previous)
+        before, after = event["before_estimated"], event["after_estimated"]
+        print(value(layout.format(
+            event["event"], event["turn"], count(before), count(after),
+            percent(100 * (before - after) / before if before else None),
+            duration(seconds.get(event["turn"])),
+            len(replacedMessages(event)), len(added), len(removed),
+        )))
+    print(note("\n  Before and After = tokens in the context, including the new prompt."))
+    print(note("  Messages = how many were replaced. Lines = added to or removed from the notes."))
+
+
+def showChanges(event, previous):
+    """What one compression replaced, and what it wrote instead."""
+    print(heading(
+        f"COMPRESSION {event['event']}, TURN {event['turn']}: "
+        f"{count(event['before_estimated'])} -> {count(event['after_estimated'])} tokens"
+    ))
+    replaced = replacedMessages(event)
+    print(f"\n{heading(f'MESSAGES REPLACED ({len(replaced)}, shortened here)')}")
+    for message in replaced:
+        text = textwrap.shorten(message["text"], 2 * screenWidth() - 20, placeholder=" ...")
+        printWrapped(text, note, f"  {message['sender']}: ", "    ")
+
+    added, removed = noteChanges(event, previous)
+    print(f"\n{heading(f'NOTES ADDED ({len(added)} lines)')}")
+    for line in added:
+        printWrapped(line, good, "  + ")
+    if removed:
+        print(f"\n{heading(f'NOTES REMOVED OR REWRITTEN ({len(removed)} lines)')}")
+        for line in removed:
+            printWrapped(line, bad, "  - ")
+    print(note(f"\n{len(noteLines(event)) - len(added)} earlier lines stayed the same."))
+
+
+def showContext(name, messages):
+    """Every message exactly as it was, with nothing shortened."""
+    print(heading(name))
+    for message in messages:
+        print(f"\n{label(message['sender'].upper())}")
+        printWrapped(message["text"], value, "  ")
+
+
+def reviewRun(run):
+    """Look around one run until the user goes back."""
+    metrics = readMetrics(run)
+    events = readCompressions(run)
+    numbers = {str(event["event"]): index for index, event in enumerate(events)}
+    clearScreen()
+    showTimeline(run, metrics, events)
+    while True:
+        print()
+        if events:
+            print(f"{value('1')} {label('what compression 1 changed (any number from the table works)')}")
+            print(f"{value('full 1')} {label('the whole context right after compression 1')}")
+        print(f"{value('end')} {label('the context used for the memory test')}")
+        print(f"{value('t')} {label('back to the timeline')}")
+        words = input(label("Choose, or press Enter to go back: ")).lower().split()
+        if not words:
+            return
+        if words == ["t"]:
+            clearScreen()
+            showTimeline(run, metrics, events)
+        elif words == ["end"]:
+            final = readJson(run["folder"] / "final_context.json")
+            if not final:
+                print(bad("This run has no saved final context."))
+                continue
+            clearScreen()
+            showContext(f"FINAL CONTEXT: {count(final['active_tokens_estimated'])} tokens", final["messages"])
+        elif len(words) == 1 and words[0] in numbers:
+            index = numbers[words[0]]
+            clearScreen()
+            showChanges(events[index], events[index - 1] if index else None)
+        elif len(words) == 2 and words[0] == "full" and words[1] in numbers:
+            event = events[numbers[words[1]]]
+            clearScreen()
+            showContext(
+                f"CONTEXT AFTER COMPRESSION {event['event']}, TURN {event['turn']}: "
+                f"{count(event['after_estimated'])} tokens",
+                event["context_after"],
+            )
+        else:
+            print(bad("Please choose one of the options."))
+
+
 def totalSeconds(run):
     replies = replySeconds(run)
     return None if replies is None else replies + (run.get("compression_seconds") or 0)
@@ -384,12 +571,22 @@ def showMenu(runs, unfinished):
 
 
 def selectRuns(runs):
-    """Ask for runs until the answer makes sense. None means quit."""
-    print(label(f"\nType up to {MAX_RUNS} numbers with spaces between them, e.g. 1 2"))
+    """Ask until the answer makes sense. Returns the runs and whether to review one.
+
+    None instead of runs means quit.
+    """
+    print(label(f"\nCompare: type up to {MAX_RUNS} numbers with spaces between them, e.g. 1 2"))
+    print(label("Review how one run's context changed: type r and its number, e.g. r 1"))
     while True:
-        words = input(label("Compare (or q to quit): ")).replace(",", " ").lower().split()
+        words = input(label("Choose (or q to quit): ")).replace(",", " ").lower().split()
         if words in (["q"], ["quit"]):
-            return None
+            return None, False
+        review = bool(words) and words[0] == "r"
+        if review:
+            words = words[1:]
+            if len(words) != 1:
+                print(bad("Please type r and one number, e.g. r 1."))
+                continue
         if not words:
             continue
         if not all(w.isdecimal() and 1 <= int(w) <= len(runs) for w in words):
@@ -399,7 +596,7 @@ def selectRuns(runs):
         if len(chosen) > MAX_RUNS:
             print(bad(f"Please choose {MAX_RUNS} or fewer."))
             continue
-        return [runs[number - 1] for number in chosen]
+        return [runs[number - 1] for number in chosen], review
 
 
 def main():
@@ -411,13 +608,23 @@ def main():
             print(bad(f"No finished benchmark runs found in {RESULTS}"))
             return 0
         showMenu(runs, unfinished)
-        chosen = selectRuns(runs)
+        chosen, review = selectRuns(runs)
         if chosen is None:
             return 0
-        clearScreen()
-        showComparison(chosen)
-        if input(label("\nPress Enter to compare others, or q to quit: ")).strip().lower() == "q":
-            return 0
+        if review:
+            reviewRun(chosen[0])
+            continue
+        while True:
+            clearScreen()
+            showComparison(chosen)
+            letters = [letter(i).lower() for i in range(len(chosen))]
+            print(label("\nType a run's letter to review how its context changed, e.g. a"))
+            answer = input(label("Or press Enter to compare others, or q to quit: ")).strip().lower()
+            if answer == "q":
+                return 0
+            if answer not in letters:
+                break
+            reviewRun(chosen[letters.index(answer)])
 
 
 if __name__ == "__main__":

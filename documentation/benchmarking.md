@@ -15,7 +15,7 @@ From the project's main folder on Windows:
 |---|---|
 | Test every method with the default settings | `.\.VirtualEnvironment\Scripts\python.exe runAllBenchmarks.py` |
 | Choose the method and settings yourself | `.\.VirtualEnvironment\Scripts\python.exe benchmark.py` |
-| Compare up to five finished runs | `.\.VirtualEnvironment\Scripts\python.exe comparison.py` |
+| Compare up to five finished runs, or review one | `.\.VirtualEnvironment\Scripts\python.exe comparison.py` |
 
 On a Mac, use `.VirtualEnvironment/bin/python` instead. The project's own runs use
 Qwen3.5-9B (`Qwen3.5-9B-Q4_K_M.gguf`). Results from different models aren't comparable.
@@ -119,6 +119,10 @@ To find out why an answer was wrong, look it up in `accuracy.json`, then check w
 fact is in `final_context.json`. If it's missing or garbled, compression lost it. If it's
 there and clear, the model had the fact and used it badly.
 
+`comparison.py` can show this without opening the files. Type `r` and a run's number to see
+its context size turn by turn, what each compression replaced and wrote, and the final
+context.
+
 ## Reading the results
 
 Look at these together, because a method that forgets everything also uses few tokens:
@@ -149,7 +153,7 @@ Keep in mind:
 |---|---|
 | `runAllBenchmarks.py` | Runs every method with the defaults |
 | `benchmark.py` | Asks for settings, then starts a run |
-| `comparison.py` | Shows finished runs side by side |
+| `comparison.py` | Shows finished runs side by side, and how one run's context changed |
 | `benchmarks/runBenchmark.py` | The benchmark itself: conversation, memory test, grading and reports |
 | `benchmarks/datasets/atlas.json` | The prompts, questions and accepted answers |
 | `benchmarks/tests/` | Quick checks that use a fake model |
