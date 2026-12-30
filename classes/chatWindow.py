@@ -13,7 +13,7 @@ from classes.chat import Chat, CompressionMethod, DEFAULT_CONTEXT_TOKENS
 from classes.message import Message, Sender
 from functions.gpuDetection import detectGpu
 from functions.helpers import getModels
-from functions.semanticCompression import fromShorthand
+from functions.dictionaryCompression import fromShorthand
 from functions.setParentFolder import load_folder, save_folder
 
 
@@ -30,12 +30,19 @@ UNLIMITED = "unlimited"
 
 @dataclass
 class PreparedContext:
+    """What is about to be sent to the model, for the context panel."""
     messages: list[Message]
     request: list[ChatCompletionRequestMessage]
     compressed: bool
 
 
 class ChatWindow:
+    """The app's window: settings on top, chat and context panel below.
+
+    Loading a model and writing replies are slow, so they run on a background
+    thread. Only the main thread may touch the window, so the background thread
+    puts results in self.events, and pollEvents picks them up.
+    """
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Semantic Compression Experiment")
@@ -62,6 +69,7 @@ class ChatWindow:
         self.compression = tk.StringVar(value="none")
         self.token_limit = tk.StringVar(value=str(DEFAULT_CONTEXT_TOKENS))
         self.max_response = tk.StringVar(value=UNLIMITED)
+        self.compress_every = tk.StringVar(value="0")
         self.gpu_status = detectGpu()
         self.allow_gpu = tk.StringVar(value="false")
         self.status = tk.StringVar(value="Select a models folder and model.")
@@ -172,10 +180,13 @@ class ChatWindow:
         self.model_select.grid(row=1, column=1, sticky="ew", padx=5, pady=5)
         ttk.Label(settings, text="Compression:").grid(row=1, column=2, padx=5)
         self.compression_select = ttk.Combobox(
-            settings, textvariable=self.compression, values=("none", "summary", "semantic"),
+            settings, textvariable=self.compression, values=("none", "summary", "semantic", "dictionary"),
             state="readonly", width=10,
         )
         self.compression_select.grid(row=1, column=3, padx=5)
+        self.compression_select.bind(
+            "<<ComboboxSelected>>", lambda _event: self.updateControls()
+        )
         self.load_button = ttk.Button(settings, text="Load model", command=self.loadModel)
         self.load_button.grid(row=1, column=4, padx=5)
         self.unload_button = ttk.Button(settings, text="Unload model", command=self.unloadModel)
@@ -191,6 +202,11 @@ class ChatWindow:
             values=(UNLIMITED, "320", "1024", "2048", "4096"),
         )
         self.max_response_select.pack(side=tk.LEFT)
+        ttk.Label(options, text="Compress every X messages (0 = by size):").pack(
+            side=tk.LEFT, padx=(15, 5)
+        )
+        self.compress_every_entry = ttk.Entry(options, textvariable=self.compress_every, width=6)
+        self.compress_every_entry.pack(side=tk.LEFT)
 
         ttk.Label(settings, text="Allow GPU Utilization?").grid(
             row=3, column=0, padx=5, sticky="e"
@@ -275,6 +291,7 @@ class ChatWindow:
             self.setFolder(Path(folder), save=True)
 
     def updateControls(self):
+        """Enable only what can be used now; settings lock once a model is loaded."""
         selecting = not self.busy and self.chat is None
         chatting = not self.busy and self.chat is not None
         self.folder_button.configure(state="normal" if selecting else "disabled")
@@ -282,6 +299,9 @@ class ChatWindow:
         self.compression_select.configure(state="readonly" if selecting else "disabled")
         self.token_limit_entry.configure(state="normal" if selecting else "disabled")
         self.max_response_select.configure(state="normal" if selecting else "disabled")
+        self.compress_every_entry.configure(
+            state="normal" if selecting and self.compression.get() != "none" else "disabled"
+        )
         self.gpu_select.configure(
             state="readonly" if selecting and self.gpu_status.available else "disabled"
         )
@@ -291,6 +311,7 @@ class ChatWindow:
         self.send_button.configure(state="normal" if chatting else "disabled")
 
     def startWork(self, stage: str, action: Callable[[], object], result_event: str):
+        """Run action in the background, then report its result as result_event."""
         self.busy = True
         self.continue_prompt.grid_remove()
         self.stage = stage
@@ -342,11 +363,23 @@ class ChatWindow:
             max_response = int(response_text)
         use_gpu = self.gpu_status.available and self.allow_gpu.get() == "true"
         compression = CompressionMethod[self.compression.get().upper()]
+        compress_every = 0
+        if compression != CompressionMethod.NONE:
+            every_text = self.compress_every.get().strip()
+            if not every_text.isdecimal():
+                messagebox.showerror(
+                    "Compress every X messages",
+                    "Enter a whole number of messages, or 0 to compress by size.",
+                    parent=self.root,
+                )
+                return
+            compress_every = int(every_text)
         self.startWork(
             "Loading model",
             lambda: Chat(
                 model_path=str(path), compression_method=compression,
                 tokenLimit=token_limit, useGpu=use_gpu, maxResponseTokens=max_response,
+                compressEvery=compress_every,
             ),
             "loaded",
         )
@@ -410,6 +443,13 @@ class ChatWindow:
         self.startWork("Continuing reply", self.chat.continueReply, "continued")
 
     def pollEvents(self):
+        """Show results from the background thread, ten times a second.
+
+        prepared: the request is ready and the model is starting its reply
+        stage: new progress text
+        loaded, reply, continued: the work finished
+        error: the work failed, and the saved conversation is unchanged
+        """
         try:
             while True:
                 kind, value = self.events.get_nowait()
@@ -500,6 +540,7 @@ class ChatWindow:
         self.transcript.see(tk.END)
 
     def extendReply(self, text: str):
+        """Add text to the last reply, for one that was cut off and then continued."""
         self.transcript.configure(state="normal")
         self.transcript.mark_gravity("reply_end", tk.RIGHT)
         self.transcript.insert("reply_end", text)
@@ -515,6 +556,7 @@ class ChatWindow:
         widget.configure(state="disabled")
 
     def renderContext(self):
+        """Rebuild the panel that shows what the model receives."""
         chat = self.chat
         context_limit = response_limit = gpu = "(not loaded)"
         if chat:
@@ -560,7 +602,7 @@ class ChatWindow:
             m.rawText for m in self.display_messages if m.sender == Sender.SUMMARY
         ]
         lines.extend(["", "COMPRESSED MEMORY", "\n\n".join(summaries) or "(none yet)"])
-        if summaries and chat and chat.compression_method == CompressionMethod.SEMANTIC:
+        if summaries and chat and chat.compression_method == CompressionMethod.DICTIONARY:
             lines.extend(["", "SHORTHAND READ BACK", fromShorthand("\n".join(summaries))])
         lines.extend(["", self.context_label.upper()])
         if self.display_messages:

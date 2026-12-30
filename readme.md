@@ -1,76 +1,184 @@
-# Semantic Context Compression Experiment 
-This project was built to test the concepts of using semantic references of data points rather than summaries for context storage to severely reduce the amount of tokens burned in long conversations, with the hope that the loss in data accuracy will not effect the overall use of the models outputs.
+# Semantic Context Compression Experiment
 
-## Setup
+Chat with an AI model on your own computer, and see how well it remembers a long
+conversation after the older parts are compressed.
+
+Every message you send normally makes the model reread the whole conversation,
+which gets slower and uses more tokens as it grows. This project replaces older
+messages with short notes, and tests how short they can get before the model starts
+forgetting things.
+
+Everything runs locally. Your conversations are never sent anywhere.
+
+## Install
+
+You need [Python](https://www.python.org/downloads/) 3.12 or newer, and about 5 GB
+of free space for the app and a small model.
+
 ### Windows
+
+Open PowerShell and run these one at a time:
+
 ```powershell
+git clone https://github.com/AviAlibi/semantic-compression-experiment.git
+cd semantic-compression-experiment
 py -m venv .VirtualEnvironment
 .\.VirtualEnvironment\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+**Have a graphics card?** This optional step makes replies much faster on most AMD,
+NVIDIA and Intel cards:
+
+```powershell
+.\.VirtualEnvironment\Scripts\python.exe -m pip install --force-reinstall --no-deps llama-cpp-python==0.3.38 --index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan
+```
+
+### Mac
+
+Open Terminal and run these one at a time:
+
+```bash
+git clone https://github.com/AviAlibi/semantic-compression-experiment.git
+cd semantic-compression-experiment
+python3 -m venv .VirtualEnvironment
+```
+
+On a Mac with Apple silicon (M1 or later), run this next. Skip it on an Intel Mac:
+
+```bash
+.VirtualEnvironment/bin/python -m pip install llama-cpp-python==0.3.36 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/metal --only-binary llama-cpp-python
+```
+
+Then, on any Mac:
+
+```bash
+.VirtualEnvironment/bin/python -m pip install -r requirements.txt
+```
+
+## Get a model
+
+The app needs a model file ending in `.gguf`. Download one into a folder of its own,
+such as `Documents/models`:
+
+| Model | Size | Good for |
+|---|---|---|
+| [Qwen3.5-4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf) | 2.7 GB | most computers |
+| [Qwen3.5-9B](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf) | 5.7 GB | better answers, with a 12 GB graphics card |
+
+**We use Qwen3.5-9B** for this project's benchmarks: the `Qwen3.5-9B-Q4_K_M.gguf` file
+from [unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF). Use the
+same file if you want to compare your results with ours.
+
+## Start chatting
+
+Windows:
+
+```powershell
 .\.VirtualEnvironment\Scripts\python.exe main.py
 ```
 
-### macOS
+Mac:
+
 ```bash
-python3 -m venv .VirtualEnvironment
-.VirtualEnvironment/bin/python -m pip install -r requirements.txt
 .VirtualEnvironment/bin/python main.py
 ```
 
-Python must include Tkinter. If a compatible prebuilt wheel is unavailable,
-installing `llama-cpp-python` may require Xcode command-line tools
-(`xcode-select --install`). Select a GGUF model available on your Mac.
+Then, in the window:
 
-The requirements use the official prebuilt CPU wheel for `llama-cpp-python`
-when available, so a C++ compiler is not needed for that installation.
-Version 0.3.36 is pinned because the 0.3.38 CPU wheel failed to initialize
-on the Ryzen 7 5800X used for development.
+1. Click **Models folder...** and choose the folder with your model. The app
+   remembers it.
+2. Pick your **Model**.
+3. Pick a **Compression** method. `summary` is a good first choice.
+4. Set **Allow GPU Utilization?** to `true` if it's available.
+5. Click **Load model**, wait for it to finish, and send a message.
 
-The Tkinter window lets you select a models folder, choose a file, compression
-method, and context token limit, and load the model. The limit defaults to
-10,000 tokens and can be changed before loading; unload the model to change it.
-The backend panel shows the actual context size and the requested size if the
-runtime adjusts it. The folder is remembered between runs. Files are
-listed without filtering; choose a compatible model file. Unload the model to
-choose another model or compression method. The interface uses a dark theme;
-the title bar and native dialogs follow the operating system's appearance.
+The chat is on one side. The other side shows what the model actually receives,
+including its compressed memory.
 
-**Allow GPU Utilization?** defaults to `false`, which runs the model on the CPU.
-It can be changed only when a usable GPU is found; otherwise it stays `false`
-and the reason is shown beside it. Intel Macs always use the CPU because
-llama.cpp's Metal backend produces garbled text on their AMD GPUs.
+## Compression methods
 
-**Max response tokens** caps each reply. Choose a preset, type a number, or use
-`unlimited` to allow all remaining context. If a reply is cut off, the chat asks
-whether to keep generating; the reply then resumes where it stopped. Both settings are locked while a
-model is loaded.
+| Method | What happens to older messages | Extra model work |
+|---|---|---|
+| `none` | They stay as they are, until the model runs out of room | none |
+| `summary` | The model turns them into a list of facts | some |
+| `semantic` | The model writes the shortest notes it can, leaving out what a reader could work out | some |
+| `dictionary` | Fixed rules shorten the wording, without the model | none |
 
-## Conversation context
+Your newest messages always stay word for word.
 
-Choose `none` for uncompressed chat. Uncompressed chat passes the full
-conversation history to the model until its context window is reached. The chat
-and backend context are displayed side by side, and a working timer updates while
-the model loads and while each response is generated. The chat shows colored
-speaker labels and a progress indicator beneath the conversation.
+## Settings
 
-The context panel shows the rolling summary, saved or prepared conversation,
-the exact messages sent for the latest request, whether compression was applied,
-and token usage after a response. Prepared context is not saved until the
-response succeeds. Token usage describes the last request, not the saved context
-after its response was added.
-The panel displays its fields before a model is loaded, with placeholders until
-the corresponding information is available.
+These are locked while a model is loaded. Click **Unload model** to change them.
 
-Choose `summary` to compress as you chat: near 80% of the context limit, older
-messages are replaced with a summary and recent ones stay as they are. This
-repeats, updating the same summary, whenever the context fills up again.
+| Setting | What it does |
+|---|---|
+| **Context tokens** | How much the model can hold at once. Older messages are compressed when this is about 80% full. |
+| **Compress every X messages** | Also compresses after this many of your messages. `0` waits until the space fills up. |
+| **Max response tokens** | The longest reply allowed. If a reply is cut off, the app offers to continue it. |
+| **Allow GPU Utilization?** | Uses your graphics card. If it can't be used, the app says why. |
 
-Choose `semantic` to store older messages as shorthand instead. A dictionary
-turns phrases into symbols and drops filler words, so "David is migrating the
-psql database in prod to a mongodb instance" becomes "David migrating psql
-database in prod -> mongodb instance". It uses no model calls, so it is instant.
-Your messages are kept in full as shorthand; older replies keep only their start.
-The model reads the shorthand using a short legend, and the context panel also
-shows it read back as words. Edit `functions/semanticDictionary.py` to change it.
+## How it works
 
-The chat's `snapshot()` returns its data as a dictionary; saving or restoring
-that data is not implemented.
+![Flow from sending a message, through compression when it is due, to the saved reply, and the benchmark that uses the same steps](documentation/app-flow.svg)
+
+If anything fails along the way, your saved conversation stays as it was.
+
+## Test the methods
+
+The benchmark has the same long conversation with a model, then asks 40 questions to
+see what it remembers. It asks for each setting, and pressing Enter accepts the
+suggested value.
+
+```powershell
+.\.VirtualEnvironment\Scripts\python.exe benchmark.py
+```
+
+To run every method with the default settings, choosing only the model:
+
+```powershell
+.\.VirtualEnvironment\Scripts\python.exe runAllBenchmarks.py
+```
+
+When it finishes, compare up to five runs side by side:
+
+```powershell
+.\.VirtualEnvironment\Scripts\python.exe comparison.py
+```
+
+On a Mac, use `.VirtualEnvironment/bin/python` instead. A run can take 20 minutes or
+more, so close games and other heavy programs first. The
+[benchmark guide](benchmarks/README.md) covers every option and how to compare the
+methods fairly.
+
+## If something goes wrong
+
+| Problem | Try this |
+|---|---|
+| `py` or `python3` isn't found | Install Python, then open a new terminal. |
+| `git` isn't found | Install [Git](https://git-scm.com/downloads), or use **Code > Download ZIP** on GitHub. |
+| "No module named tkinter" | Reinstall Python from [python.org](https://www.python.org/downloads/), which includes it. |
+| The install tries to compile something and fails on a Mac | Run `xcode-select --install`, then try again. |
+| The GPU setting stays `false` | Do the optional graphics card step. Intel Macs always use the CPU, because their GPUs produce garbled text. |
+| The model won't load | Use a smaller model or fewer context tokens, and check that the file ends in `.gguf` and isn't an `mmproj` file. |
+| Replies turn into nonsense in long chats | Lower **Context tokens**, or try another model. |
+
+## Find your way around the code
+
+| Path | What's there |
+|---|---|
+| `main.py` | Opens the chat window |
+| `classes/chat.py` | Runs the conversation and decides when to compress |
+| `classes/chatWindow.py` | The window itself |
+| `functions/summaryCompression.py` | The `summary` method, and the steps `semantic` shares with it |
+| `functions/semanticCompression.py` | The prompt and settings for `semantic` |
+| `functions/dictionaryCompression.py` | The `dictionary` method |
+| `functions/semanticDictionary.py` | The symbols and wording rules, meant to be edited |
+| `benchmark.py`, `runAllBenchmarks.py`, `comparison.py` | Run benchmarks and compare the results |
+| `benchmarks/` | The test conversation, questions, scoring and saved results |
+| `documentation/` | The diagram above, [how the benchmark works](documentation/benchmarking.md), and [findings from earlier versions](documentation/context-compression-findings.md) |
+
+To check your changes without a model:
+
+```powershell
+.\.VirtualEnvironment\Scripts\python.exe -m unittest discover -s benchmarks/tests -t .
+```

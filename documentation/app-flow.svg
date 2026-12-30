@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 1010" width="1180" height="1010" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">How the app works</title>
+<desc id="d">You load a model and send a message. If it is time to compress, older messages become compressed memory using the summary, semantic or dictionary method. The request is built, the model replies, and the reply is saved. The benchmark sends 64 fixed messages through the same steps, asks 40 memory questions, and saves results that comparison.py shows.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<rect width="1180" height="1010" fill="#ffffff"/>
+<rect x="20" y="20" width="1140" height="780" rx="14" fill="#f8fafc" stroke="#cbd5e1"/><text x="40" y="50" font-size="17" font-weight="700" fill="#0f172a">Chatting</text>
+<rect x="90" y="65" width="300" height="72" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+<text x="240.0" y="97.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Set up and load a model</text>
+<text x="240.0" y="117.5" text-anchor="middle" font-size="13.5" fill="#475569">model, compression, limits</text>
+<rect x="90" y="177" width="300" height="58" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+<text x="240.0" y="212.0" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">You send a message</text>
+<path d="M240 275 L410 345 L240 415 L70 345 Z" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+<text x="240" y="334" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Time to compress?</text><text x="240" y="355" text-anchor="middle" font-size="13" fill="#475569">about 80% full, or X of your</text><text x="240" y="372" text-anchor="middle" font-size="13" fill="#475569">messages since last time</text>
+<rect x="90" y="485" width="300" height="72" rx="10" fill="#fff" stroke="#64748b" stroke-width="1.5"/>
+<text x="240.0" y="517.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Build the request</text>
+<text x="240.0" y="537.5" text-anchor="middle" font-size="13.5" fill="#475569">memory + recent messages + new one</text>
+<rect x="90" y="597" width="300" height="58" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="1.5"/>
+<text x="240.0" y="632.0" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">The model writes a reply</text>
+<rect x="90" y="695" width="300" height="72" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+<text x="240.0" y="727.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Save and show the reply</text>
+<text x="240.0" y="747.5" text-anchor="middle" font-size="13.5" fill="#475569">only if every step worked</text>
+<path d="M240 137 V171" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M240 235 V269" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M240 415 V479" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="250" y="447" font-size="14" font-weight="600" text-anchor="start" fill="#334155">No</text>
+<path d="M240 557 V591" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M240 655 V689" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M90 731 H50 V206 H84" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="42" y="470" font-size="14" font-weight="600" fill="#334155" text-anchor="middle" transform="rotate(-90 42 470)">next message</text>
+<rect x="520" y="303" width="250" height="84" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="645.0" y="332.0" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Split the conversation</text>
+<text x="645.0" y="352.0" text-anchor="middle" font-size="13.5" fill="#475569">newest messages stay word for word,</text>
+<text x="645.0" y="371.0" text-anchor="middle" font-size="13.5" fill="#475569">older ones are compressed</text>
+<path d="M410 345 H514" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="438" y="336" font-size="14" font-weight="600" text-anchor="start" fill="#334155">Yes</text>
+<rect x="860" y="165" width="260" height="84" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="1.5"/>
+<text x="990.0" y="203.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">summary</text>
+<text x="990.0" y="223.5" text-anchor="middle" font-size="13.5" fill="#475569">the model lists the facts</text>
+<rect x="860" y="303" width="260" height="84" rx="10" fill="#f3e8ff" stroke="#9333ea" stroke-width="1.5"/>
+<text x="990.0" y="332.0" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">semantic</text>
+<text x="990.0" y="352.0" text-anchor="middle" font-size="13.5" fill="#475569">the model writes the shortest</text>
+<text x="990.0" y="371.0" text-anchor="middle" font-size="13.5" fill="#475569">notes it can</text>
+<rect x="860" y="441" width="260" height="84" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="990.0" y="470.0" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">dictionary</text>
+<text x="990.0" y="490.0" text-anchor="middle" font-size="13.5" fill="#475569">fixed rules shorten the wording,</text>
+<text x="990.0" y="509.0" text-anchor="middle" font-size="13.5" fill="#475569">without the model</text>
+<path d="M770 330 H812 V207 H854" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M770 345 H854" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M770 360 H812 V483 H854" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="520" y="479" width="250" height="84" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+<text x="645.0" y="517.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">Compressed memory</text>
+<text x="645.0" y="537.5" text-anchor="middle" font-size="13.5" fill="#475569">replaces the older messages</text>
+<path d="M1120 207 H1140 V600 H645" fill="none" stroke="#475569" stroke-width="1.8"/><path d="M1120 345 H1140 M1120 483 H1140" fill="none" stroke="#475569" stroke-width="1.8"/>
+<path d="M645 600 V569" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M520 521 H396" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="20" y="820" width="1140" height="170" rx="14" fill="#f8fafc" stroke="#cbd5e1"/><text x="40" y="850" font-size="17" font-weight="700" fill="#0f172a">Benchmarking</text>
+<rect x="50" y="875" width="234" height="76" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+<text x="167.0" y="909.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">benchmark.py</text>
+<text x="167.0" y="929.5" text-anchor="middle" font-size="13.5" fill="#475569">choose the settings</text>
+<rect x="332" y="875" width="234" height="76" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="449.0" y="909.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">64 fixed messages</text>
+<text x="449.0" y="929.5" text-anchor="middle" font-size="13.5" fill="#475569">using the chat steps above</text>
+<rect x="614" y="875" width="234" height="76" rx="10" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+<text x="731.0" y="909.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">40 memory questions</text>
+<text x="731.0" y="929.5" text-anchor="middle" font-size="13.5" fill="#475569">scored automatically</text>
+<rect x="896" y="875" width="234" height="76" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+<text x="1013.0" y="909.5" text-anchor="middle" font-size="16" font-weight="600" fill="#0f172a">comparison.py</text>
+<text x="1013.0" y="929.5" text-anchor="middle" font-size="13.5" fill="#475569">saved runs side by side</text>
+<path d="M284 913 H326" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M566 913 H608" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M848 913 H890" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#a)"/>
+</svg>

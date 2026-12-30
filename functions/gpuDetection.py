@@ -6,6 +6,7 @@ from llama_cpp import llama_supports_gpu_offload
 
 @dataclass(frozen=True)
 class GpuStatus:
+    """Whether the GPU can be used and, if not, the reason to show the user."""
     available: bool
     reason: str = ""
 

@@ -5,8 +5,10 @@ from enum import Enum
 from typing import Callable
 
 from classes.message import Message, Sender
+from functions.dictionaryCompression import dictionaryCompression
 from functions.semanticCompression import semanticCompression
 from functions.summaryCompression import summaryCompression
+from functions.terminal import value
 
 
 DEFAULT_CONTEXT_TOKENS = 10000
@@ -15,12 +17,22 @@ MINIMUM_ROOM = 32
 
 
 class CompressionMethod(Enum):
+    """How older messages are shortened. Each has its own file in functions/."""
     NONE = None
     SEMANTIC = "semantic"
+    DICTIONARY = "dictionary"
     SUMMARY = "summary"
 
 
 class Chat:
+    """A loaded model and the conversation with it.
+
+    send() compresses older messages if it is time to, asks the model for a reply,
+    and saves the result only if every step worked.
+
+    self.messages is the saved conversation: any compressed memory first, then the
+    recent messages word for word.
+    """
     def __init__(
         self,
         model_path: str,
@@ -28,11 +40,14 @@ class Chat:
         tokenLimit: int = DEFAULT_CONTEXT_TOKENS,
         useGpu: bool = False,
         maxResponseTokens: int | None = None,
+        compressEvery: int = 0,
     ):
         self.model_path = model_path
         self.compression_method = compression_method
         self.tokenLimit = tokenLimit
         self.useGpu = useGpu
+        # User messages between compressions; 0 compresses by size only.
+        self.compressEvery = compressEvery
         # None allows a response to use all remaining context.
         self.maxResponseTokens = maxResponseTokens
         self.model = Llama(
@@ -54,7 +69,11 @@ class Chat:
     def buildModelMessages(
         context: list[Message],
     ) -> list[ChatCompletionRequestMessage]:
-        # Convert internal messages into model-compatible messages.
+        """Convert the conversation into the format the model expects.
+
+        Compressed memory is added to the system message, so that the model treats
+        it as background rather than as something the user just said.
+        """
         model_messages: list[ChatCompletionRequestMessage] = []
         summaries: list[str] = []
 
@@ -106,6 +125,25 @@ class Chat:
 
         return model_messages
 
+    def compress(self, messages: list[Message]) -> list[Message]:
+        """Apply the selected compression method, if the context needs it."""
+        if self.compression_method == CompressionMethod.SUMMARY:
+            return summaryCompression(
+                messages, self.model, self.tokenLimit, onStatus=self.onStatus,
+                everyMessages=self.compressEvery,
+            )
+        if self.compression_method == CompressionMethod.SEMANTIC:
+            return semanticCompression(
+                messages, self.model, self.tokenLimit, onStatus=self.onStatus,
+                everyMessages=self.compressEvery,
+            )
+        if self.compression_method == CompressionMethod.DICTIONARY:
+            return dictionaryCompression(
+                messages, self.model, self.tokenLimit,
+                everyMessages=self.compressEvery,
+            )
+        return messages
+
     def send(
         self,
         text: str,
@@ -113,26 +151,16 @@ class Chat:
             [list[Message], list[ChatCompletionRequestMessage], bool], None
         ] | None = None,
     ) -> str:
+        """Send a message and return the reply.
+
+        onContextPrepared is called just before the model starts, with the
+        conversation, the exact request, and whether it was compressed.
+        """
         # Prepare the request without changing the saved conversation.
         user_message = Message(text, Sender.USER)
         messages = self.messages + [user_message]
 
-        # Apply the selected compression method.
-        if self.compression_method == CompressionMethod.SUMMARY:
-            context = summaryCompression(
-                messages,
-                self.model,
-                self.tokenLimit,
-                onStatus=self.onStatus,
-            )
-        elif self.compression_method == CompressionMethod.SEMANTIC:
-            context = semanticCompression(
-                messages,
-                self.model,
-                self.tokenLimit,
-            )
-        else:
-            context = messages
+        context = self.compress(messages)
 
         model_messages = self.buildModelMessages(context)
 
@@ -175,7 +203,7 @@ class Chat:
         )
 
         if self.lastResponseTruncated:
-            print("Response stopped: token limit reached.")
+            print(value("Response stopped: token limit reached."))
 
         return reply
 
@@ -195,22 +223,8 @@ class Chat:
         if not self.lastResponseTruncated:
             raise RuntimeError("The last reply was not cut off.")
 
-        messages = self.messages
-
         # The unfinished reply also uses context, so compress if needed.
-        if self.compression_method == CompressionMethod.SUMMARY:
-            messages = summaryCompression(
-                messages,
-                self.model,
-                self.tokenLimit,
-                onStatus=self.onStatus,
-            )
-        elif self.compression_method == CompressionMethod.SEMANTIC:
-            messages = semanticCompression(
-                messages,
-                self.model,
-                self.tokenLimit,
-            )
+        messages = self.compress(self.messages)
 
         partial = messages[-1].rawText
 

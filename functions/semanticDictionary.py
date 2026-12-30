@@ -1,4 +1,7 @@
-"""The shorthand used by semantic compression. Edit these tables to extend it.
+"""The shorthand used to compress context. Edit these tables to extend it.
+
+Semantic compression gives SEMANTIC_SYMBOLS to the model. Dictionary compression
+applies the rules directly, without a model.
 
 Add an entry only if it uses fewer tokens, not fewer letters. Common words are
 already one token each, so "database" -> "db" saves nothing, and "k8s", "w/"
@@ -8,11 +11,20 @@ Rules run from top to bottom and ignore case. Keep names, numbers and negations
 intact: "not", "never" and "must" are never dropped.
 """
 
+# No arrows: the model used them for additions and changes alike, which made a new
+# item look like a replacement. No != or ~ either: it wrote "Keycloak != Auth.js" for
+# a replacement, and used ~ as a bullet point.
+SEMANTIC_SYMBOLS = "= is, + added, < under, > over"
+
+SYMBOLS = (
+    "-> becomes/to, => causes, = is, != is not, ~ about, < under, > over, "
+    "eg for example"
+)
+
 # Sent to the model with the stored memory, so it can read the symbols.
 LEGEND = (
     "Shorthand notes, oldest first; later lines override earlier ones. "
-    "u: user said, a: assistant replied, -> becomes/to, => causes, "
-    "= is, != is not, ~ about, < under, > over, eg for example, "
+    f"u: user said, a: assistant replied, {SYMBOLS}, "
     "? user asked about."
 )
 

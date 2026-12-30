@@ -1,3 +1,4 @@
+"""Opens the chat window. Start here: python main.py"""
 import tkinter as tk
 
 from classes.chatWindow import ChatWindow

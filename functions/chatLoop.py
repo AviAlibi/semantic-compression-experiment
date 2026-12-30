@@ -1,3 +1,4 @@
+"""A simple chat in the terminal. The app uses the window in chatWindow.py instead."""
 from collections.abc import Iterator
 from contextlib import contextmanager
 from io import UnsupportedOperation
@@ -8,6 +9,7 @@ from time import monotonic
 from typing import TextIO
 
 from functions.helpers import clearScreen
+from functions.terminal import note
 from classes.chat import Chat
 
 from classes.colors import Colors
@@ -20,13 +22,14 @@ def showProgress(stop: Event, output: TextIO):
     while not stop.is_set():
         elapsed = int(monotonic() - start)
         status = f"Working for {elapsed} seconds..."
-        print(f"\r{status}", end="", flush=True, file=output)
+        print(f"\r{note(status)}", end="", flush=True, file=output)
         stop.wait(1)
     print(f"\r{' ' * len(status)}\r", end="", flush=True, file=output)
 
 
 @contextmanager
 def workingTimer() -> Iterator[None]:
+    """Show how long the model has been working, until the block ends."""
     output = sys.stdout
     try:
         descriptor = output.fileno()
@@ -61,7 +64,7 @@ def chatLoop(chat: Chat):
         user_input = input(f"\n{C.g}You: {C._r}")
         if user_input.lower() in ["exit", "quit"]:
             chatting = False
-            print("Exiting chat...")
+            print(note("Exiting chat..."))
         else:
             with workingTimer():
                 response = chat.send(user_input)

@@ -1,17 +1,17 @@
 # Semantic Context Compression Experiment — benchmark suite
 
-This folder integrates with the supplied `classes/chat.py`, `classes/message.py`,
-`functions/summaryCompression.py`, and `functions/semanticCompression.py`. No
-changes to those files or the Tkinter entry point are required. It adds no third-party
-dependencies beyond the project's existing llama-cpp-python installation.
+The benchmark holds a fixed 64-message conversation with a model, then asks 40
+questions to see what it remembers. It uses the same `Chat` class as the app, so it
+tests the real compression code.
 
-## Install / run
+## Run it
 
-Extract the ZIP **into your existing semantic-compression-experiment project root**.
-You should see `benchmarks/` alongside `classes/`, `functions/`, and `main.py`.
-Activate the same virtual environment you use for the application.
+Install the project first, following the [main README](../readme.md). The easiest way
+to run a benchmark is `python benchmark.py`, which asks for each setting. To compare
+finished runs, use `python comparison.py`.
 
-From a PowerShell terminal at the project root:
+The commands below give you every option. Run them from the project's main folder with
+the virtual environment active (`.\.VirtualEnvironment\Scripts\Activate.ps1`):
 
 ```powershell
 python -m benchmarks.runBenchmark --model "D:\AI\models\YOUR_MODEL.gguf" --method summary
@@ -28,19 +28,25 @@ probably won't reach the compression threshold. Run the full benchmark afterward
 
 - The GPU is used automatically when a usable one is found, otherwise the CPU;
   `use_gpu` in `config.json` records which
-- `--context 10000`: default context window
-- `--reply-tokens 320`: default maximum live reply size (helps control compute cost)
+- `--context 32768`: default context window. Check that your model supports it
+- `--compression-context 10000`: default size compression is tuned for. It triggers
+  at 80% of this (about 8,000 tokens), and the summary budget, recent history and
+  semantic memory cap scale with it. The window can grow without changing compression
+- `--compress-every 8`: default number of user messages between compressions, so
+  short conversations still get compressed. Only the latest exchange then stays word
+  for word. The size limit above still applies; `0` compresses by size only
+- `--reply-tokens 1024`: default maximum live reply size (helps control compute cost)
 - `--reply-tokens 0`: use the remaining context, like your current application
 - `--show-replies`: print full generated responses
 - `--skip-accuracy`: skip the recall phase
 - `--max-turns N`: process only the first N conversation prompts
-- `--method none`, `summary`, `semantic`, `both`, or `all`
+- `--method none`, `summary`, `semantic`, `dictionary`, `both`, or `all`
 - `--dataset PATH`: select a different JSON dataset
 - `--output PATH`: custom results location
 
-`both` runs no compression and summary; `all` includes semantic. If your semantic
-compression is still a stub, the semantic run will record a real error rather
-than inventing results. Each method loads one model, completes its run, and
+`both` runs no compression and summary; `all` runs every method. `semantic` has the
+model write exceptionally short notes; `dictionary` shortens text with fixed rules
+and no model calls. Each method loads one model, completes its run, and
 closes the model before the next method begins.
 
 ## Which experiment should I use?
@@ -48,7 +54,7 @@ closes the model before the next method begins.
 ### A. Live integration test
 
 Start with `--method summary`. It sends the 64 original Atlas prompts through
-your existing `Chat.send()`, then probes memory with up to 45 independent
+your existing `Chat.send()`, then probes memory with up to 40 independent
 recall checks. It saves a full archive even though the original Chat class
 replaces its active messages with summaries.
 
@@ -58,13 +64,14 @@ is not a controlled compression-efficiency comparison.
 
 ### B. Fixed-history replay (recommended for comparing compression ratios)
 
-1. Generate a complete live summary run, as above. Terminal output tells you the
-   exact directory containing its `conversation.json`.
-2. Use the generated conversation as a fixed reference. Both methods will
+1. Generate a complete live run with `--method none`, so compression does not
+   influence the replies. Terminal output tells you the exact directory containing
+   its `conversation.json`. Its recall score is the uncompressed baseline.
+2. Use the generated conversation as a fixed reference. All methods will
    receive the same user prompts **and** the same prerecorded assistant replies.
 
 ```powershell
-python -m benchmarks.runBenchmark --model "D:\AI\models\YOUR_MODEL.gguf" --method both --replay "benchmarks\results\RUN_ID\summary\conversation.json"
+python -m benchmarks.runBenchmark --model "D:\AI\models\YOUR_MODEL.gguf" --method all --replay "benchmarks\results\RUN_ID\none\conversation.json"
 ```
 
 Replace RUN_ID with the actual directory name. The runner calls the existing
@@ -91,15 +98,16 @@ leave space for recall answers in the uncompressed context).
 
 ## Dataset
 
-`datasets/atlas.json` has a list of 64 original turns and 45 evaluation questions.
+`datasets/atlas.json` has a list of 64 original turns and 40 evaluation questions.
 Turn IDs must be one-based and consecutive. Edit prompts and questions freely,
 but update the associated expected answers and `after_turn` values.
 
 Question types:
 
-- `text`: a list of acceptable exact answers, case-insensitive and tolerant of
-  simple surrounding punctuation/formatting.
+- `text`: a list of acceptable answers.
 - `number`: a numeric expected value, optionally with absolute tolerance.
+
+Answers worded differently can still pass; see **Accuracy** below.
 
 Each question has an `after_turn` number; the evaluator skips questions that
 require turns the run never reached. Questions don't contain the expected answers.
@@ -154,13 +162,33 @@ conversion can change formatting overhead. The reported history reduction
 consistently compares two estimates; the actual prompt token counter is separate.
 Summarization calls are measured separately from normal inference/probe calls.
 
+**Tokens processed:** `conversation_tokens_processed_total` in `report.json` adds
+every prompt, reply and compression call over the conversation, excluding recall
+questions. Replay counts the recorded replies instead of the one-token probes.
+Compare it only between runs that completed the same turns; `comparison.json`
+gives it for the shared prefix. Read it alongside recall, because a method that
+forgets everything also uses few tokens.
+
 **Accuracy:** each eligible question is sent independently using the exact same
 frozen final internal context. The evaluator temporarily disables compression
 and restores the active messages and lastUsage afterward, so it does not allow
 recent test answers to leak into subsequent questions or change the saved
-conversation. Expected answer comparisons are deliberately deterministic and strict
-rather than using an AI grader. An otherwise correct answer that includes extra
-text might fail format validation. See the individual saved answers for review.
+conversation.
+
+Answers are graded in two steps:
+
+1. **Direct match.** Capitals, formatting, a trailing note in brackets, an opening
+   such as "The answer is", and units named in the question are ignored.
+2. **Model comparison.** If that fails, the model is shown the question, the expected
+   answer and the given answer, and decides whether they reasonably mean the same.
+   The question sets how precise it should be: "light blue" may pass for "blue" when
+   the shade doesn't matter, but not when the question asks for the exact shade. A
+   plain wrong number fails without being compared.
+
+`accuracy.json` records `graded_by` for each answer and the model's `judge_reason`, and
+`passed_by_model_judge` counts the passes that relied on it. The model being tested is
+also the judge and can be wrong, so read those reasons before trusting a close result.
+Runs made before this step existed were graded by direct match only.
 
 The report gives both accuracy out of all eligible questions (errors count as
 failures) and answered-only accuracy, along with question coverage. If the
@@ -192,9 +220,9 @@ algorithm.
 ## Smoke tests (no model file needed)
 
 ```powershell
-python -m unittest benchmarks.tests.test_benchmark -v
+python -m unittest discover -s benchmarks/tests -t . -v
 ```
 
 These use a fake Llama model with the actual Chat and summarizer interfaces to
-test instrumentation, deterministic grading, rolling compression, archive
+test instrumentation, grading, rolling compression, archive
 preservation and replay. They do not measure real model performance.
